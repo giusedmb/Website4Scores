@@ -72,7 +72,8 @@ const Store = {
         briscolaGame: null,
         biscaGame: null,
         ciccopaoloGame: null,
-        scalaQuarantaGame: null
+        scalaQuarantaGame: null,
+        burracoGame: null
     },
 
     load() {
@@ -122,7 +123,8 @@ const Store = {
             this.state.briscolaGame,
             this.state.biscaGame,
             this.state.ciccopaoloGame,
-            this.state.scalaQuarantaGame
+            this.state.scalaQuarantaGame,
+            this.state.burracoGame
         ].some(game => {
             if (!game) return false;
             // standard points uses participantIds, others have .players array with id fields
@@ -240,6 +242,153 @@ function closeOverlay() {
     container.classList.add('hidden');
     document.getElementById('modal-body-content').innerHTML = '';
 }
+
+// Burraco rules: card values, bonuses and penalties. Pure functions, no DOM.
+const BurracoRules = {
+    // max = copies of those cards in the two 54-card decks (108 cards)
+    CARDS: [
+        { key: 'jolly', label: 'Jolly', hint: '', points: 30, max: 4 },
+        { key: 'two', label: 'Pinelle', hint: 'i 2', points: 20, max: 8 },
+        { key: 'ace', label: 'Assi', hint: '', points: 15, max: 8 },
+        { key: 'high', label: "Dall'8 al K", hint: '8 9 10 J Q K', points: 10, max: 48 },
+        { key: 'low', label: 'Dal 3 al 7', hint: '3 4 5 6 7', points: 5, max: 40 }
+    ],
+    // minCards = fewest cards such a burraco can contain
+    BURRACHI: [
+        { key: 'clean', label: 'Pulito', hint: 'senza matte', points: 200, minCards: 7 },
+        { key: 'semi', label: 'Semipulito', hint: '7 pulite + matta', points: 150, minCards: 8 },
+        { key: 'dirty', label: 'Sporco', hint: 'con una matta', points: 100, minCards: 7 }
+    ],
+    CLOSING: 100,
+    POZZETTO: 100,
+
+    emptyCards() {
+        return { jolly: 0, two: 0, ace: 0, high: 0, low: 0 };
+    },
+
+    emptyEntry() {
+        return { table: this.emptyCards(), hand: this.emptyCards(), burrachi: { clean: 0, semi: 0, dirty: 0 }, pozzettoTaken: true };
+    },
+
+    // closer: null = not chosen yet, 'none' = nobody closed, otherwise a side id
+    emptyDraft(game) {
+        const entries = {};
+        game.sides.forEach(s => { entries[s.id] = this.emptyEntry(); });
+        return { closer: null, entries };
+    },
+
+    sum(items, counts) {
+        return items.reduce((t, i) => t + counts[i.key] * i.points, 0);
+    },
+
+    count(counts) {
+        return Object.values(counts).reduce((a, b) => a + b, 0);
+    },
+
+    // Whoever closes has taken the pozzetto and, when playing alone, has no cards left
+    normalize(entry, side, closer) {
+        if (closer !== side.id) return entry;
+        return {
+            ...entry,
+            pozzettoTaken: true,
+            hand: side.playerIds.length === 1 ? this.emptyCards() : entry.hand
+        };
+    },
+
+    score(rawEntry, side, closer) {
+        const entry = this.normalize(rawEntry, side, closer);
+        const table = this.sum(this.CARDS, entry.table);
+        const burrachi = this.sum(this.BURRACHI, entry.burrachi);
+        const closing = closer === side.id ? this.CLOSING : 0;
+        const hand = this.sum(this.CARDS, entry.hand);
+        const pozzetto = entry.pozzettoTaken ? 0 : this.POZZETTO;
+        const gained = table + burrachi + closing;
+        const lost = hand + pozzetto;
+        return { table, burrachi, closing, hand, pozzetto, gained, lost, net: gained - lost, handCount: this.count(entry.hand) };
+    },
+
+    // Cards of one kind already assigned anywhere in the hand
+    used(game, draft, key) {
+        return game.sides.reduce((t, s) => {
+            const e = this.normalize(draft.entries[s.id], s, draft.closer);
+            return t + e.table[key] + e.hand[key];
+        }, 0);
+    },
+
+    // First problem that makes the hand impossible, or null
+    validate(game, draft) {
+        if (draft.closer === null) return { message: 'Indica chi ha chiuso la mano, oppure «Nessuno».' };
+        for (const c of this.CARDS) {
+            if (this.used(game, draft, c.key) > c.max) {
+                return { message: `Troppe carte «${c.label}»: nei due mazzi ce ne sono ${c.max}.` };
+            }
+        }
+        for (const s of game.sides) {
+            const e = draft.entries[s.id];
+            const minCards = this.BURRACHI.reduce((t, b) => t + e.burrachi[b.key] * b.minCards, 0);
+            const onTable = this.count(e.table);
+            if (onTable < minCards) {
+                return { sideId: s.id, message: `${s.name}: per questi burrachi servono almeno ${minCards} carte calate, ne hai segnate ${onTable}. Conta anche le carte dentro i burrachi.` };
+            }
+            if (e.table.jolly + e.table.two < e.burrachi.semi + e.burrachi.dirty) {
+                return { sideId: s.id, message: `${s.name}: ogni burraco sporco o semipulito contiene un jolly o una pinella. Aggiungili alle carte calate.` };
+            }
+            if (draft.closer === s.id && this.count(e.burrachi) === 0) {
+                return { sideId: s.id, message: `${s.name}: per chiudere serve almeno un burraco.` };
+            }
+        }
+        return null;
+    },
+
+    roundScores(game, round) {
+        const scores = {};
+        game.sides.forEach(s => { scores[s.id] = this.score(round.entries[s.id], s, round.closer); });
+        return scores;
+    },
+
+    // Best and worst side of a hand; null when tied
+    roundResult(game, round) {
+        const scores = this.roundScores(game, round);
+        const sorted = [...game.sides].sort((a, b) => scores[b.id].net - scores[a.id].net);
+        const n = sorted.length;
+        return {
+            scores,
+            winner: scores[sorted[0].id].net > scores[sorted[1].id].net ? sorted[0] : null,
+            loser: scores[sorted[n - 1].id].net < scores[sorted[n - 2].id].net ? sorted[n - 1] : null
+        };
+    },
+
+    totals(game) {
+        const totals = {};
+        game.sides.forEach(s => { totals[s.id] = 0; });
+        game.rounds.forEach(r => {
+            const scores = this.roundScores(game, r);
+            game.sides.forEach(s => { totals[s.id] += scores[s.id].net; });
+        });
+        return totals;
+    },
+
+    standings(game) {
+        const totals = this.totals(game);
+        return game.sides
+            .map(side => ({ side, total: totals[side.id] }))
+            .sort((a, b) => b.total - a.total);
+    },
+
+    leader(game) {
+        const st = this.standings(game);
+        return st[0].total > st[1].total ? st[0].side : null;
+    },
+
+    targetReached(game) {
+        return this.standings(game)[0].total >= game.targetScore;
+    },
+
+    // Highest total wins once someone reaches the target; a tie means one more hand
+    matchWinner(game) {
+        return this.targetReached(game) ? this.leader(game) : null;
+    }
+};
 
 // Primiera Calculator Overlay Logic
 const PrimieraCalc = {
@@ -672,6 +821,7 @@ const App = {
             'bisca': Store.state.biscaGame && Store.state.biscaGame.isActive,
             'ciccopaolo': Store.state.ciccopaoloGame && Store.state.ciccopaoloGame.isActive,
             'scala-quaranta': Store.state.scalaQuarantaGame && Store.state.scalaQuarantaGame.isActive,
+            'burraco': Store.state.burracoGame && Store.state.burracoGame.isActive,
             'standard': Store.state.currentGame && !Store.state.currentGame.isCompleted
         };
 
@@ -780,6 +930,10 @@ const App = {
             case 'scala-quaranta':
                 if (Store.state.scalaQuarantaGame && Store.state.scalaQuarantaGame.isActive) this.renderActiveScalaQuaranta();
                 else this.renderSetupScalaQuaranta();
+                break;
+            case 'burraco':
+                if (Store.state.burracoGame && Store.state.burracoGame.isActive) this.renderActiveBurraco();
+                else this.renderSetupBurraco();
                 break;
         }
     },
@@ -4515,6 +4669,661 @@ const App = {
         openCelebration(winner.name, "Vincitore Scala 40", standingsHTML, () => {
             this.goBack();
         });
+    },
+
+    // ==========================================================================
+    // 7. BURRACO GAME LOGIC & RENDERING
+    // ==========================================================================
+    burracoEsc(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    },
+
+    burracoSigned(n) {
+        if (n > 0) return `+${n}`;
+        return n < 0 ? `−${Math.abs(n)}` : '0';
+    },
+
+    burracoNumber(n) {
+        return n < 0 ? `−${Math.abs(n)}` : `${n}`;
+    },
+
+    burracoTone(n) {
+        return n > 0 ? 'pos' : (n < 0 ? 'neg' : '');
+    },
+
+    renderSetupBurraco() {
+        const container = document.getElementById('game-container');
+        const esc = this.burracoEsc;
+        const presets = [505, 1005, 2005];
+        let targetScore = 2005;
+        let selectedIds = []; // ordered: pairs depend on it
+        let pairing = 0;
+
+        // The three ways to split four players into two pairs
+        const buildSides = () => {
+            if (selectedIds.length !== 4) return selectedIds.map(id => [id]);
+            const [a, b, c, d] = selectedIds;
+            return [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]][pairing];
+        };
+        const sideName = ids => ids.map(id => Store.getPlayerName(id)).join(' e ');
+
+        const playersHTML = () => Store.state.players.map(p => {
+            const isSel = selectedIds.includes(p.id);
+            return `
+                <div class="setup-player-item ${isSel ? 'selected' : ''}" data-id="${p.id}">
+                    <span>${esc(p.name)}</span>
+                    <div class="checkbox-circle">${isSel ? '<i data-lucide="check"></i>' : ''}</div>
+                </div>
+            `;
+        }).join('') || '<p class="bur-note">Nessun giocatore registrato: aggiungine uno qui sopra.</p>';
+
+        const lineupHTML = () => {
+            if (selectedIds.length < 2) return '<p class="bur-note">Scegli 2 o 3 giocatori, oppure 4 per giocare a coppie.</p>';
+            if (selectedIds.length < 4) return '<p class="bur-note">Ognuno gioca per sé. Con 4 giocatori si gioca a coppie.</p>';
+            const [one, two] = buildSides();
+            return `
+                <div class="bur-pairs">
+                    <div class="bur-pair">${esc(sideName(one))}</div>
+                    <span>contro</span>
+                    <div class="bur-pair">${esc(sideName(two))}</div>
+                </div>
+                <button type="button" id="bur-swap-pairs" class="bur-btn-secondary"><i data-lucide="shuffle"></i> Cambia coppie</button>
+            `;
+        };
+
+        container.innerHTML = `
+            <div class="game-view-header">
+                <button id="btn-setup-back" class="btn-back"><i data-lucide="arrow-left"></i> Giochi</button>
+                <h2>Nuova Partita Burraco</h2>
+            </div>
+            <div class="setup-container">
+                <div class="setup-column-settings">
+                    <div class="settings-card">
+                        <span class="card-section-title">PUNTEGGIO PER VINCERE</span>
+                        <div class="options-grid">
+                            ${presets.map(v => `<button class="option-btn bur-target" data-val="${v}">${v}</button>`).join('')}
+                        </div>
+                        <label class="bur-custom-target">
+                            <span>Personalizzato</span>
+                            <input type="number" id="bur-custom-target" inputmode="numeric" min="100" max="9999" value="${targetScore}">
+                        </label>
+                    </div>
+                    <div class="settings-card">
+                        <span class="card-section-title">AGGIUNGI RAPIDO</span>
+                        <form id="setup-add-player-form" class="inline-form">
+                            <input type="text" id="setup-player-name" placeholder="Nome Giocatore" required autocomplete="off">
+                            <button type="submit" class="btn-icon-accent" aria-label="Aggiungi giocatore"><i data-lucide="plus-circle"></i></button>
+                        </form>
+                    </div>
+                </div>
+                <div class="setup-column-players">
+                    <div class="settings-card">
+                        <span class="card-section-title">CHI GIOCA (DA 2 A 4)</span>
+                        <div id="setup-players-list-container" class="setup-players-list"></div>
+                        <div id="bur-lineup"></div>
+                        <button id="btn-start-game" class="btn-primary color-indigo">Inizia Partita</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const refreshTarget = () => {
+            document.getElementById('bur-custom-target').value = targetScore;
+            container.querySelectorAll('.bur-target').forEach(b => {
+                const on = parseInt(b.dataset.val) === targetScore;
+                b.classList.toggle('selected', on);
+                b.classList.toggle('color-indigo', on);
+            });
+        };
+
+        const refreshPlayers = () => {
+            document.getElementById('setup-players-list-container').innerHTML = playersHTML();
+            document.getElementById('bur-lineup').innerHTML = lineupHTML();
+            document.getElementById('btn-start-game').disabled = selectedIds.length < 2;
+            lucide.createIcons();
+
+            container.querySelectorAll('.setup-player-item').forEach(item => {
+                item.onclick = () => {
+                    const id = item.dataset.id;
+                    if (selectedIds.includes(id)) {
+                        selectedIds = selectedIds.filter(x => x !== id);
+                    } else if (selectedIds.length === 4) {
+                        showToast('A burraco si gioca al massimo in 4', 'warning');
+                        return;
+                    } else {
+                        selectedIds.push(id);
+                    }
+                    triggerHaptic('light');
+                    refreshPlayers();
+                };
+            });
+
+            const swap = document.getElementById('bur-swap-pairs');
+            if (swap) swap.onclick = () => {
+                triggerHaptic('light');
+                pairing = (pairing + 1) % 3;
+                refreshPlayers();
+            };
+        };
+
+        container.querySelectorAll('.bur-target').forEach(btn => {
+            btn.onclick = () => {
+                triggerHaptic('light');
+                targetScore = parseInt(btn.dataset.val);
+                refreshTarget();
+            };
+        });
+        document.getElementById('bur-custom-target').onchange = (e) => {
+            const val = parseInt(e.target.value);
+            targetScore = isNaN(val) ? 2005 : Math.min(9999, Math.max(100, val));
+            refreshTarget();
+        };
+        document.getElementById('btn-setup-back').onclick = () => this.goBack();
+        document.getElementById('setup-add-player-form').onsubmit = (e) => {
+            e.preventDefault();
+            const input = document.getElementById('setup-player-name');
+            const player = Store.addPlayer(input.value);
+            if (!player) return;
+            input.value = '';
+            if (!selectedIds.includes(player.id) && selectedIds.length < 4) selectedIds.push(player.id);
+            refreshPlayers();
+        };
+        document.getElementById('btn-start-game').onclick = () => {
+            triggerHaptic('success');
+            Store.state.burracoGame = {
+                id: generateUUID(),
+                date: new Date().toISOString(),
+                targetScore,
+                players: selectedIds.map(id => ({ id, name: Store.getPlayerName(id) })),
+                sides: buildSides().map(ids => ({ id: generateUUID(), playerIds: ids, name: sideName(ids) })),
+                rounds: [],
+                draft: null,
+                isActive: true
+            };
+            Store.save();
+            this.renderActiveBurraco();
+        };
+
+        refreshTarget();
+        refreshPlayers();
+    },
+
+    renderActiveBurraco() {
+        const game = Store.state.burracoGame;
+        const container = document.getElementById('game-container');
+        const esc = this.burracoEsc;
+        const totals = BurracoRules.totals(game);
+        const leader = game.rounds.length ? BurracoRules.leader(game) : null;
+        const winner = BurracoRules.matchWinner(game);
+        const isTieBreak = BurracoRules.targetReached(game) && !winner;
+        const nextNumber = game.rounds.length + 1;
+        const results = game.rounds.map(r => BurracoRules.roundResult(game, r));
+
+        const boardHTML = game.sides.map(s => {
+            const total = totals[s.id];
+            const won = results.filter(r => r.winner && r.winner.id === s.id).length;
+            const missing = game.targetScore - total;
+            const progress = Math.min(100, Math.max(0, total / game.targetScore * 100));
+            return `
+                <div class="bur-score-card ${leader && leader.id === s.id ? 'leading' : ''}">
+                    <div class="bur-score-name">
+                        <span>${esc(s.name)}</span>
+                        ${leader && leader.id === s.id ? '<i data-lucide="crown"></i>' : ''}
+                    </div>
+                    <div class="bur-score-total ${total < 0 ? 'neg' : ''}">${this.burracoNumber(total)}</div>
+                    <div class="bur-progress"><div style="width:${progress}%"></div></div>
+                    <div class="bur-score-meta">
+                        <span>${missing > 0 ? `Mancano ${missing}` : 'Obiettivo raggiunto'}</span>
+                        <span>${won === 1 ? '1 mano vinta' : `${won} mani vinte`}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        let actionHTML;
+        if (winner) {
+            actionHTML = `
+                <div class="bur-banner win"><i data-lucide="trophy"></i><span><strong>${esc(winner.name)}</strong> vince la partita con ${totals[winner.id]} punti.</span></div>
+                <button id="bur-finish" class="btn-primary color-indigo"><i data-lucide="flag"></i> Classifica finale</button>
+            `;
+        } else {
+            actionHTML = `
+                ${isTieBreak ? '<div class="bur-banner"><i data-lucide="swords"></i><span>Obiettivo raggiunto in parità: si gioca un\'altra mano.</span></div>' : ''}
+                <button id="bur-add-round" class="btn-primary color-indigo"><i data-lucide="${game.draft ? 'pencil' : 'plus-circle'}"></i> ${game.draft ? `Continua mano ${nextNumber}` : `Segna mano ${nextNumber}`}</button>
+            `;
+        }
+
+        const historyHTML = game.rounds.map((round, idx) => {
+            const { scores, winner: won, loser } = results[idx];
+            const closer = game.sides.find(s => s.id === round.closer);
+            return `
+                <details class="round-history-row bur-round">
+                    <summary>
+                        <div class="round-row-header">
+                            <span class="round-number bur-accent">MANO ${idx + 1}</span>
+                            <span class="bur-closer">${closer ? `Chiude ${esc(closer.name)}` : 'Nessuno ha chiuso'} <i data-lucide="chevron-down"></i></span>
+                        </div>
+                        <div class="bur-round-scores">
+                            ${game.sides.map(s => `
+                                <div>
+                                    <span class="bur-round-name">${esc(s.name)}</span>
+                                    <span class="bur-round-net ${this.burracoTone(scores[s.id].net)}">${this.burracoSigned(scores[s.id].net)}</span>
+                                    <span class="bur-tag ${won && won.id === s.id ? 'win' : (loser && loser.id === s.id ? 'lose' : '')}">${won && won.id === s.id ? 'Vince' : (loser && loser.id === s.id ? 'Perde' : (won ? '' : 'Pari'))}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </summary>
+                    <div class="bur-details">
+                        ${game.sides.map(s => this.burracoBreakdownHTML(s, round)).join('')}
+                        <div class="bur-round-actions">
+                            <button class="btn-row-action bur-edit" data-id="${round.id}"><i data-lucide="pencil"></i><span>Modifica</span></button>
+                            <button class="btn-row-action bur-delete" data-id="${round.id}"><i data-lucide="trash-2"></i><span>Elimina</span></button>
+                        </div>
+                    </div>
+                </details>
+            `;
+        }).reverse().join('');
+
+        container.innerHTML = `
+            <div class="game-view-header">
+                <button id="btn-active-back" class="btn-back"><i data-lucide="arrow-left"></i> Esci</button>
+                <div class="game-toolbar">
+                    <button id="bur-rules" class="btn-toolbar-circle" aria-label="Valori e regole"><i data-lucide="help-circle"></i></button>
+                    <button id="btn-active-reset" class="btn-toolbar-circle" aria-label="Azzera partita"><i data-lucide="rotate-ccw"></i></button>
+                    <button id="btn-active-end" class="btn-toolbar-pill"><i data-lucide="flag"></i> Termina</button>
+                </div>
+            </div>
+            <p class="bur-target-line">Burraco · si vince a ${game.targetScore} punti</p>
+            <div class="bur-board sides-${game.sides.length}">${boardHTML}</div>
+            ${actionHTML}
+            <div class="rounds-history-section">
+                <span class="section-title">MANI GIOCATE</span>
+                <div class="rounds-list">
+                    ${historyHTML || `
+                        <div class="empty-placeholder" style="padding: 30px 10px;">
+                            <i data-lucide="wallet-cards"></i>
+                            <h4>Nessuna mano</h4>
+                            <p>Quando la prima mano finisce, tocca «Segna mano 1» e inserisci le carte.</p>
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+        lucide.createIcons();
+
+        document.getElementById('btn-active-back').onclick = () => this.goBack();
+        document.getElementById('bur-rules').onclick = () => this.openBurracoRules();
+        document.getElementById('btn-active-reset').onclick = () => {
+            if (!confirm('Azzerare i punti e cancellare tutte le mani di questa partita?')) return;
+            triggerHaptic('warning');
+            game.rounds = [];
+            game.draft = null;
+            Store.save();
+            this.renderActiveBurraco();
+        };
+        document.getElementById('btn-active-end').onclick = () => {
+            const message = game.rounds.length
+                ? 'Terminare la partita adesso? Vince chi ha più punti.'
+                : 'Non hai ancora segnato mani. Annullare la partita?';
+            if (confirm(message)) this.endBurracoGame();
+        };
+        const addBtn = document.getElementById('bur-add-round');
+        if (addBtn) addBtn.onclick = () => { triggerHaptic('medium'); this.openBurracoHand(); };
+        const finishBtn = document.getElementById('bur-finish');
+        if (finishBtn) finishBtn.onclick = () => this.endBurracoGame();
+        container.querySelectorAll('.bur-edit').forEach(btn => {
+            btn.onclick = () => this.openBurracoHand(btn.dataset.id);
+        });
+        container.querySelectorAll('.bur-delete').forEach(btn => {
+            btn.onclick = () => {
+                const idx = game.rounds.findIndex(r => r.id === btn.dataset.id);
+                if (!confirm(`Eliminare la mano ${idx + 1}? I totali verranno ricalcolati.`)) return;
+                triggerHaptic('warning');
+                game.rounds.splice(idx, 1);
+                Store.save();
+                this.renderActiveBurraco();
+            };
+        });
+    },
+
+    // Full list of what a side scored and lost in a saved hand
+    burracoBreakdownHTML(side, round) {
+        const entry = round.entries[side.id];
+        const score = BurracoRules.score(entry, side, round.closer);
+        const line = (label, value) => `<div class="bur-line"><span>${label}</span><span class="${this.burracoTone(value)}">${this.burracoSigned(value)}</span></div>`;
+        const lines = (items, counts, sign, suffix) => items
+            .filter(i => counts[i.key] > 0)
+            .map(i => line(`${counts[i.key]} × ${i.label}${suffix}`, sign * counts[i.key] * i.points))
+            .join('');
+        const lost = lines(BurracoRules.CARDS, entry.hand, -1, '') + (score.pozzetto ? line('Pozzetto non preso', -score.pozzetto) : '');
+
+        return `
+            <div class="bur-breakdown">
+                <h4>${this.burracoEsc(side.name)} <span class="${this.burracoTone(score.net)}">${this.burracoSigned(score.net)}</span></h4>
+                <h5>Punti fatti</h5>
+                ${lines(BurracoRules.BURRACHI, entry.burrachi, 1, '')}
+                ${lines(BurracoRules.CARDS, entry.table, 1, '')}
+                ${score.closing ? line('Chiusura', score.closing) : ''}
+                ${score.gained ? '' : '<p class="bur-note">Nessun punto</p>'}
+                <h5>Penalità${score.handCount ? ` · ${score.handCount} ${score.handCount === 1 ? 'carta' : 'carte'} in mano` : ''}</h5>
+                ${lost || '<p class="bur-note">Nessuna penalità</p>'}
+            </div>
+        `;
+    },
+
+    openBurracoRules() {
+        const row = (label, value, tone) => `<div class="bur-line"><span>${label}</span><span class="${tone}">${value}</span></div>`;
+        const name = i => i.hint ? `${i.label} <small>(${i.hint})</small>` : i.label;
+        openOverlay('Come si contano i punti', `
+            <div class="bur-breakdown">
+                <h5>Valore delle carte</h5>
+                ${BurracoRules.CARDS.map(c => row(name(c), c.points, '')).join('')}
+                <h5>Si aggiungono</h5>
+                ${BurracoRules.BURRACHI.map(b => row(`Burraco ${name(b).toLowerCase()}`, `+${b.points}`, 'pos')).join('')}
+                ${row('Chiusura', `+${BurracoRules.CLOSING}`, 'pos')}
+                <h5>Si tolgono</h5>
+                ${row('Carte rimaste in mano', 'il loro valore', 'neg')}
+                ${row('Pozzetto non preso', `−${BurracoRules.POZZETTO}`, 'neg')}
+            </div>
+            <p class="bur-note">Il punteggio può andare sotto zero. Se il pozzetto è stato preso ma non ancora guardato, segna «Preso» e conta le sue carte tra quelle in mano.</p>
+            <p class="bur-note">A fine mano, se qualcuno ha raggiunto l'obiettivo vince chi ha più punti. In caso di parità si gioca un'altra mano.</p>
+        `);
+    },
+
+    // Point entry for one hand: a new one (kept as a draft) or an existing one to correct
+    openBurracoHand(roundId = null) {
+        const game = Store.state.burracoGame;
+        const esc = this.burracoEsc;
+        const editIndex = roundId ? game.rounds.findIndex(r => r.id === roundId) : -1;
+        const isEdit = editIndex >= 0;
+        const number = isEdit ? editIndex + 1 : game.rounds.length + 1;
+        const baseTotals = BurracoRules.totals(isEdit ? { ...game, rounds: game.rounds.filter(r => r.id !== roundId) } : game);
+
+        const draft = isEdit
+            ? JSON.parse(JSON.stringify({ closer: game.rounds[editIndex].closer, entries: game.rounds[editIndex].entries }))
+            : (game.draft || BurracoRules.emptyDraft(game));
+        let current = 0;
+
+        const persist = () => {
+            if (isEdit) return;
+            game.draft = draft;
+            Store.save();
+        };
+
+        const counterHTML = (group, item) => {
+            const value = draft.entries[game.sides[current].id][group][item.key];
+            const what = `${item.label}${group === 'hand' ? ' in mano' : ''}`;
+            return `
+                <div class="bur-counter">
+                    <div class="bur-counter-label">
+                        <span>${item.label}</span>
+                        <small>${group === 'hand' ? '−' : '+'}${item.points}${item.hint ? ` · ${item.hint}` : ''}</small>
+                    </div>
+                    <div class="bur-stepper">
+                        <button type="button" data-step="-1" data-group="${group}" data-key="${item.key}" aria-label="Togli ${what}">−</button>
+                        <input type="number" inputmode="numeric" min="0" value="${value}" data-group="${group}" data-key="${item.key}" aria-label="${what}">
+                        <button type="button" data-step="1" data-group="${group}" data-key="${item.key}" aria-label="Aggiungi ${what}">+</button>
+                    </div>
+                </div>
+            `;
+        };
+
+        const panelHTML = () => {
+            const side = game.sides[current];
+            const entry = BurracoRules.normalize(draft.entries[side.id], side, draft.closer);
+            const isCloser = draft.closer === side.id;
+            const isPair = side.playerIds.length > 1;
+            return `
+                <section class="bur-section gain">
+                    <header><h4>Punti fatti</h4><span id="bur-gained"></span></header>
+                    <h5>Burrachi</h5>
+                    ${BurracoRules.BURRACHI.map(b => counterHTML('burrachi', b)).join('')}
+                    <h5>Carte calate sul tavolo</h5>
+                    <p class="bur-note">Conta tutte le carte, anche quelle dentro i burrachi.</p>
+                    ${BurracoRules.CARDS.map(c => counterHTML('table', c)).join('')}
+                </section>
+                <section class="bur-section loss">
+                    <header><h4>Penalità</h4><span id="bur-lost"></span></header>
+                    <h5>Pozzetto</h5>
+                    ${isCloser ? '<p class="bur-note">Preso: chi chiude ha già preso il pozzetto.</p>' : `
+                        <div class="bur-segment">
+                            <button type="button" class="bur-pozzetto ${entry.pozzettoTaken ? 'active' : ''}" data-taken="1">Preso</button>
+                            <button type="button" class="bur-pozzetto ${entry.pozzettoTaken ? '' : 'active danger'}" data-taken="0">Non preso (−${BurracoRules.POZZETTO})</button>
+                        </div>
+                    `}
+                    <h5>Carte rimaste in mano <span id="bur-hand-count"></span></h5>
+                    ${isCloser && !isPair ? '<p class="bur-note">Nessuna: ha chiuso la mano.</p>' : `
+                        ${isPair ? `<p class="bur-note">${isCloser ? 'Conta le carte rimaste al compagno di chi ha chiuso.' : 'Somma le carte di entrambi i compagni.'}</p>` : ''}
+                        ${BurracoRules.CARDS.map(c => counterHTML('hand', c)).join('')}
+                    `}
+                </section>
+            `;
+        };
+
+        openOverlay(isEdit ? `Modifica mano ${number}` : `Mano ${number}`, `
+            <div class="bur-hand">
+                <h5>Chi ha chiuso?</h5>
+                <div class="bur-segment" id="bur-closer">
+                    ${game.sides.map(s => `<button type="button" data-closer="${s.id}">${esc(s.name)}</button>`).join('')}
+                    <button type="button" data-closer="none">Nessuno</button>
+                </div>
+                <div class="bur-tabs">
+                    ${game.sides.map((s, i) => `<button type="button" data-tab="${i}"><span>${esc(s.name)}</span><strong data-net="${s.id}"></strong></button>`).join('')}
+                </div>
+                <div id="bur-panel"></div>
+                <div class="bur-footer">
+                    <p id="bur-error" class="bur-error hidden" role="alert"></p>
+                    <div class="bur-footer-total"><span id="bur-footer-label"></span><strong id="bur-footer-value"></strong></div>
+                    <button type="button" id="bur-next" class="btn-primary color-indigo"></button>
+                </div>
+            </div>
+        `, () => this.renderActiveBurraco());
+
+        const body = document.getElementById('modal-body-content');
+        const errorEl = document.getElementById('bur-error');
+        const showError = (message) => {
+            errorEl.textContent = message || '';
+            errorEl.classList.toggle('hidden', !message);
+        };
+
+        // Updates numbers in place, so scroll position and focus are kept
+        const refresh = () => {
+            const side = game.sides[current];
+            body.querySelectorAll('[data-closer]').forEach(b => b.classList.toggle('active', b.dataset.closer === draft.closer));
+            game.sides.forEach((s, i) => {
+                const net = BurracoRules.score(draft.entries[s.id], s, draft.closer).net;
+                const el = body.querySelector(`[data-net="${s.id}"]`);
+                el.textContent = this.burracoSigned(net);
+                el.className = this.burracoTone(net);
+                body.querySelector(`[data-tab="${i}"]`).classList.toggle('active', i === current);
+            });
+            const score = BurracoRules.score(draft.entries[side.id], side, draft.closer);
+            document.getElementById('bur-gained').textContent = this.burracoSigned(score.gained);
+            document.getElementById('bur-lost').textContent = score.lost ? `−${score.lost}` : '0';
+            document.getElementById('bur-hand-count').textContent = score.handCount ? `· ${score.handCount}` : '';
+            const total = baseTotals[side.id] + score.net;
+            document.getElementById('bur-footer-label').textContent = `Totale di ${side.name} dopo la mano`;
+            const totalEl = document.getElementById('bur-footer-value');
+            totalEl.textContent = this.burracoNumber(total);
+            totalEl.className = total < 0 ? 'neg' : '';
+            body.querySelectorAll('.bur-stepper input').forEach(input => {
+                const value = draft.entries[side.id][input.dataset.group][input.dataset.key];
+                input.value = value;
+                input.previousElementSibling.disabled = value === 0;
+                input.closest('.bur-counter').classList.toggle('filled', value > 0);
+            });
+        };
+
+        const setCount = (group, key, wanted) => {
+            const counts = draft.entries[game.sides[current].id][group];
+            let limit = 15; // 108 cards make at most 15 burrachi
+            if (group !== 'burrachi') {
+                const card = BurracoRules.CARDS.find(c => c.key === key);
+                limit = card.max - (BurracoRules.used(game, draft, key) - counts[key]);
+                if (wanted > limit) showToast(`Nei due mazzi ci sono solo ${card.max} carte «${card.label}»`, 'warning');
+            }
+            counts[key] = Math.max(0, Math.min(limit, wanted));
+            showError('');
+            persist();
+            refresh();
+        };
+
+        const renderPanel = () => {
+            const panel = document.getElementById('bur-panel');
+            panel.innerHTML = panelHTML();
+            const isLast = current === game.sides.length - 1;
+            document.getElementById('bur-next').textContent = isLast ? (isEdit ? 'Salva modifiche' : 'Salva mano') : `Avanti: ${game.sides[current + 1].name}`;
+
+            panel.querySelectorAll('[data-step]').forEach(btn => {
+                btn.onclick = () => {
+                    triggerHaptic('light');
+                    const { group, key, step } = btn.dataset;
+                    setCount(group, key, draft.entries[game.sides[current].id][group][key] + parseInt(step));
+                };
+            });
+            panel.querySelectorAll('.bur-stepper input').forEach(input => {
+                input.onfocus = () => input.select();
+                input.onchange = () => setCount(input.dataset.group, input.dataset.key, parseInt(input.value) || 0);
+            });
+            panel.querySelectorAll('.bur-pozzetto').forEach(btn => {
+                btn.onclick = () => {
+                    triggerHaptic('light');
+                    const taken = btn.dataset.taken === '1';
+                    draft.entries[game.sides[current].id].pozzettoTaken = taken;
+                    panel.querySelectorAll('.bur-pozzetto').forEach(b => {
+                        const on = b === btn;
+                        b.classList.toggle('active', on);
+                        b.classList.toggle('danger', on && !taken);
+                    });
+                    persist();
+                    refresh();
+                };
+            });
+            refresh();
+        };
+
+        const goTo = (index) => {
+            current = index;
+            renderPanel();
+            body.scrollTop = 0;
+        };
+
+        const save = () => {
+            const problem = BurracoRules.validate(game, draft);
+            if (problem) {
+                triggerHaptic('error');
+                if (problem.sideId) goTo(game.sides.findIndex(s => s.id === problem.sideId));
+                showError(problem.message);
+                return;
+            }
+            const forgotten = game.sides.find(s => s.id !== draft.closer && BurracoRules.count(draft.entries[s.id].hand) === 0);
+            if (forgotten && !confirm(`${forgotten.name} non ha chiuso, ma non hai segnato carte rimaste in mano. Salvare lo stesso?`)) {
+                goTo(game.sides.indexOf(forgotten));
+                return;
+            }
+
+            const entries = {};
+            game.sides.forEach(s => { entries[s.id] = BurracoRules.normalize(draft.entries[s.id], s, draft.closer); });
+            const round = { id: isEdit ? roundId : generateUUID(), closer: draft.closer, entries };
+            if (isEdit) {
+                game.rounds[editIndex] = round;
+            } else {
+                game.rounds.push(round);
+                game.draft = null;
+            }
+            Store.save();
+            triggerHaptic('success');
+            this.renderActiveBurraco();
+            this.openBurracoResult(round);
+        };
+
+        body.querySelectorAll('[data-closer]').forEach(btn => {
+            btn.onclick = () => {
+                triggerHaptic('light');
+                draft.closer = btn.dataset.closer;
+                showError('');
+                persist();
+                renderPanel();
+            };
+        });
+        body.querySelectorAll('[data-tab]').forEach(btn => {
+            btn.onclick = () => { triggerHaptic('light'); goTo(parseInt(btn.dataset.tab)); };
+        });
+        document.getElementById('bur-next').onclick = () => {
+            if (current < game.sides.length - 1) {
+                triggerHaptic('light');
+                goTo(current + 1);
+            } else {
+                save();
+            }
+        };
+
+        goTo(0);
+    },
+
+    // Shown after each saved hand: who won it, the new totals, then on to the next one
+    openBurracoResult(round) {
+        const game = Store.state.burracoGame;
+        const esc = this.burracoEsc;
+        const number = game.rounds.indexOf(round) + 1;
+        const { scores, winner, loser } = BurracoRules.roundResult(game, round);
+        const matchWinner = BurracoRules.matchWinner(game);
+        const isTieBreak = BurracoRules.targetReached(game) && !matchWinner;
+
+        openOverlay(`Risultato mano ${number}`, `
+            <div class="bur-result">
+                <i data-lucide="${matchWinner ? 'trophy' : 'crown'}"></i>
+                <h3>${matchWinner ? `${esc(matchWinner.name)} vince la partita!` : (winner ? `${esc(winner.name)} vince la mano` : 'Mano in parità')}</h3>
+                ${loser && !matchWinner ? `<p>${esc(loser.name)} perde la mano</p>` : ''}
+                ${isTieBreak ? '<p>Obiettivo raggiunto in parità: serve un\'altra mano.</p>' : ''}
+            </div>
+            <div class="bur-result-table">
+                <div class="head"><span></span><span>Mano</span><span>Totale</span></div>
+                ${BurracoRules.standings(game).map(({ side, total }) => `
+                    <div>
+                        <span>${esc(side.name)}</span>
+                        <span class="${this.burracoTone(scores[side.id].net)}">${this.burracoSigned(scores[side.id].net)}</span>
+                        <strong class="${total < 0 ? 'neg' : ''}">${this.burracoNumber(total)}</strong>
+                    </div>
+                `).join('')}
+            </div>
+            <button id="bur-result-next" class="btn-primary color-indigo">${matchWinner ? 'Classifica finale' : `Vai alla mano ${game.rounds.length + 1}`}</button>
+            <button id="bur-result-edit" class="bur-btn-secondary"><i data-lucide="pencil"></i> Correggi questa mano</button>
+        `);
+
+        document.getElementById('bur-result-next').onclick = () => {
+            triggerHaptic('medium');
+            if (matchWinner) this.endBurracoGame();
+            else this.openBurracoHand();
+        };
+        document.getElementById('bur-result-edit').onclick = () => this.openBurracoHand(round.id);
+    },
+
+    endBurracoGame() {
+        const game = Store.state.burracoGame;
+        closeOverlay();
+
+        const finish = () => {
+            Store.state.burracoGame = null;
+            Store.save();
+            this.goBack();
+        };
+        if (game.rounds.length === 0) {
+            finish();
+            return;
+        }
+
+        const winner = BurracoRules.leader(game);
+        const standingsHTML = BurracoRules.standings(game).map(({ side, total }, idx) => `
+            <div class="standings-entry ${winner && side.id === winner.id ? 'winner' : ''}">
+                <span class="standings-pos">${idx + 1}</span>
+                <span class="standings-name">${this.burracoEsc(side.name)}</span>
+                <span class="standings-score">${this.burracoNumber(total)} pt</span>
+            </div>
+        `).join('');
+        openCelebration(winner ? this.burracoEsc(winner.name) : 'Parità', winner ? 'Vincitore Burraco' : 'Burraco', standingsHTML, finish);
     }
 };
 

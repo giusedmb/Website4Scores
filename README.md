@@ -5,7 +5,7 @@
 [![JavaScript Vanilla](https://img.shields.io/badge/JS-Vanilla-yellow.svg?style=flat-square)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Vercel Static](https://img.shields.io/badge/Deploy-Vercel-black.svg?style=flat-square)](https://vercel.com/)
 
-**ScoreKeeper Web** è un calcolatore di punteggi premium (Single Page Application) ottimizzato per i classici giochi di carte italiani (Scopa, Briscola, Bisca, Ciccopaolo, Scala 40) e giochi da tavolo in genere. Realizzato in **HTML5, CSS3 e JavaScript Vanilla**, è progettato con un'estetica scura moderna, animazioni fluide e una UX mobile-first adatta sia per smartphone che per desktop.
+**ScoreKeeper Web** è un calcolatore di punteggi premium (Single Page Application) ottimizzato per i classici giochi di carte italiani (Scopa, Briscola, Bisca, Ciccopaolo, Scala 40, Burraco) e giochi da tavolo in genere. Realizzato in **HTML5, CSS3 e JavaScript Vanilla**, è progettato con un'estetica scura moderna, animazioni fluide e una UX mobile-first adatta sia per smartphone che per desktop.
 
 Tutti i dati sono gestiti in locale nel browser tramite **`localStorage`**: nessun database esterno, nessun backend, nessuna chiamata API server-side. Il progetto è pronto per essere deployato direttamente su **Vercel** come sito statico.
 
@@ -39,6 +39,7 @@ Tutti i dati sono gestiti in locale nel browser tramite **`localStorage`**: ness
 | **Bisca** | Gioco a eliminazione diretta. Setup vite iniziale (3, 5, 7, 10 o custom). I giocatori sballano a 0 vite (strikethrough visivo) con opzione di "Riattiva". Vince l'ultimo sopravvissuto. |
 | **Ciccopaolo** | Variante Scopa a 2 o 3 giocatori. Match "Botta secca" o "Alla meglio di 3" con target smazzata a 21 o 31. Gestione partizioni e reset automatico a fine smazzata con incremento dei match vinti. |
 | **Scala 40** | Eliminazione al superamento del target (es. 101/201). Gestione "Chiusura" (0pt) e "Non Aperto" (100pt). Calcolatore interattivo carte rimaste (Jolly a 25pt, Assi a 11pt, Figure a 10pt, somma numerici). Rientro del giocatore sballato allineato al punteggio attivo più alto. |
+| **Burraco** | Da 2 a 4 giocatori (in 4 a coppie), partita a 505, 1005, 2005 o target personalizzato. Per ogni mano: burrachi puliti (200), semipuliti (150) e sporchi (100), carte calate (Jolly 30, Pinelle 20, Assi 15, 8-K 10, 3-7 5), chiusura (+100), carte rimaste in mano (in negativo) e pozzetto non preso (−100). Punteggi anche negativi, mani modificabili, vincitore di mano e partita automatici. |
 | **Punti (Standard)** | Tracciatore generico round-by-round per qualsiasi gioco da tavolo. Gestione punteggio parziale, vincitore del round con note e classifica finale basata su round vinti e punteggio totale. |
 
 ---
