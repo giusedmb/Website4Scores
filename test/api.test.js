@@ -50,3 +50,7 @@ test('an impossible meld is looked at again, then by the next model, then return
   const none = await call([gap, gap, gap, gap]);
   assert.deepStrictEqual([none.status, none.json.melds[0][6]], [200, '6D']);
 });
+test('an odd suit in a run is corrected at once and reported', async () => {
+  const r = await call([says('{"melds":[["AD","KH","QD","JD"]]}')]);
+  assert.deepStrictEqual([r.asked, r.json.melds, r.json.fixed], [['first'], [['AD', 'KD', 'QD', 'JD']], [{ meld: 0, card: 1, was: 'KH', now: 'KD' }]]);
+});

@@ -55,6 +55,50 @@ const BurracoScan = {
       return Math.max(...ranks) - Math.min(...ranks) + 1 - ranks.size <= wild;
     });
   },
+  /* Corrects cards that make a meld impossible, only when a single answer is possible.
+     suitsOnly: just the odd suits in a run (a K of hearts among diamonds). -> { melds, fixed: [{ meld, card, was, now }] } */
+  repair(melds, suitsOnly = false) {
+    const out = melds.map(m => [...m]), fixed = [];
+    const count = code => out.flat().filter(c => c === code).length;
+    out.forEach((meld, m) => {
+      if (this.legal(meld)) return;
+      const cards = meld.map(c => this.parse(c)), base = cards.filter(c => !c.joker && c.n !== 2);
+      const apply = next => {
+        next.forEach((now, card) => { if (now !== meld[card]) fixed.push({ meld: m, card, was: meld[card], now }); });
+        out[m] = next;
+      };
+      const allowed = next => this.legal(next) && next.every((c, i) => c === meld[i] || count(c) < 2);
+      // The suit most cards share, when the ranks already make a run
+      const suits = {}; base.forEach(c => { suits[c.suit] = (suits[c.suit] || 0) + 1; });
+      const suit = Object.keys(suits).find(s => suits[s] * 3 >= base.length * 2);
+      if (suit) {
+        const next = cards.map((c, i) => c.joker || c.n === 2 ? meld[i] : c.rank + suit);
+        if (allowed(next)) return apply(next);
+      }
+      if (suitsOnly) return;
+      // One card with another rank or another suit
+      const found = new Map();
+      const inOrder = codes => [1, 14].some(ace => { // laid out as a run, up or down
+        const n = codes.map(x => this.parse(x)).filter(c => !c.joker && c.n !== 2).map(c => c.n === 1 ? ace : c.n);
+        return n.every((x, k) => !k || x > n[k - 1]) || n.every((x, k) => !k || x < n[k - 1]);
+      });
+      const wasInOrder = inOrder(meld);
+      cards.forEach((c, i) => {
+        if (c.joker || c.n === 2) return;
+        // A run in order with a gap may hide a card that was not seen: its ranks are not touched
+        const ranks = wasInOrder ? [] : this.RANKS.filter(r => r !== '2').map(r => r + c.suit);
+        for (const code of [...ranks, ...[...'HDCS'].map(s => c.rank + s)]) {
+          if (code === meld[i]) continue;
+          const next = meld.map((x, k) => k === i ? code : x);
+          if (!allowed(next)) continue;
+          const key = [...next].sort().join(), ordered = inOrder(next);
+          if (!found.has(key) || ordered) found.set(key, next);
+        }
+      });
+      if (found.size === 1) apply([...found.values()][0]);
+    });
+    return { melds: out, fixed };
+  },
   /* melds: [[code, ...], ...] -> { cards: {jolly,two,ace,high,low}, burrachi: {clean,semi,dirty}, unknown, count } */
   summarize(melds) {
     const out = { cards: { jolly: 0, two: 0, ace: 0, high: 0, low: 0 }, burrachi: { clean: 0, semi: 0, dirty: 0 }, unknown: 0, count: 0 };

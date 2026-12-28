@@ -29,3 +29,18 @@ test('legal melds', () => {
   for (const m of ['AD KD QD JD 10D 9D 8D', 'KH KC KS KS KH 2C', '4H 5H JK 7H', 'AC 2C 3C', '2H 3H 4H', 'QD QS JK', '4H 5H ? 9H', 'AH 2H 3H 4H 5H 6H 7H 8H 9H 10H JH QH KH AH']) assert.ok(ok(m), m);
   for (const m of ['AD KD QD JD 10D 8D 6D', '4H 5H 7H', '4H 5H 6S', 'KH KC QS', '5H 5H 6H 7H']) assert.ok(!ok(m), m);
 });
+test('repair: one possible answer is applied, anything else is left alone', () => {
+  const fix = (m, only) => S.repair([m.split(' ')], only).melds[0].join(' ');
+  assert.strictEqual(fix('AD KH QD JD 10D 9D 8D', true), 'AD KD QD JD 10D 9D 8D');
+  assert.strictEqual(fix('4H 5H 6S'), '4H 5H 6H');
+  assert.strictEqual(fix('4H 5D JK 7H'), '4H 5H JK 7H');
+  assert.strictEqual(fix('KH KC KS QS KH 2C'), 'KH KC KS KS KH 2C');
+  assert.strictEqual(fix('KD QD JD 10D 8D 8D 7D'), 'KD QD JD 10D 9D 8D 7D');
+  // several answers, or more than one wrong rank: not touched
+  for (const m of ['4H 5H 7H', 'AD KD QD JD 10D 8D 6D', '4H 5D 6S', '4H 5H 2C 9H']) assert.strictEqual(fix(m), m);
+  // good melds stay: real sets, wild 2 of another suit
+  for (const m of ['KH KC KS', '4H 5H 2C 7H', 'QD QS JK']) assert.strictEqual(fix(m), m);
+  // a third copy of a card cannot exist
+  assert.strictEqual(S.repair([['KD', 'KD', 'KS'], ['AD', 'KH', 'QD', 'JD']]).melds[1][1], 'KH');
+  assert.deepStrictEqual(S.repair([['4H', '5H', '6S']]).fixed, [{ meld: 0, card: 2, was: '6S', now: '6H' }]);
+});

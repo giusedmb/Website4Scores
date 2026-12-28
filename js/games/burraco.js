@@ -221,6 +221,8 @@
       const table = scan.group === 'table', p = scan.pick;
       const sum = BurracoScan.summarize(scan.melds);
       const bad = BurracoScan.impossible(scan.melds).map(code => { const c = BurracoScan.parse(code); return c.joker ? 'jolly (più di 4)' : `${c.rank}${glyph(c.suit)} (più di 2)`; });
+      const short = code => { const c = BurracoScan.parse(code); return `${c.rank}${glyph(c.suit)}`; };
+      const fixed = (scan.fixed || []).filter(f => scan.melds[f.meld]?.[f.card] === f.now).map(f => `${short(f.was)} → ${short(f.now)}`);
       let points = 0;
       const melds = scan.melds.map((meld, m) => {
         const one = BurracoScan.summarize([meld]), value = R.sum(R.CARDS, one.cards);
@@ -233,6 +235,7 @@
       const total = `<div class="bur-line"><h3 class="t-title">${table ? 'Totale con i bonus' : 'Totale da togliere'}</h3><span class="${sum.unknown ? 'muted' : 't-metric-sm'}">${sum.unknown ? 'Da confermare' : points}</span></div>`;
       return {
         body: `<div><h3 class="t-title">${sum.unknown ? (sum.unknown === 1 ? 'Una carta da correggere' : `${sum.unknown} carte da correggere`) : 'Controlla le carte'}</h3><p class="muted t-small">${cardsWord(sum.count)} lette. Confronta il numero con ${table ? 'il tavolo' : 'le carte in mano'} e tocca quelle sbagliate.</p></div>
+          ${fixed.length ? `<p class="muted t-small" role="status">Corretto secondo le regole: ${fixed.join(', ')}. Controlla.</p>` : ''}
           ${bad.length ? `<p class="error" role="alert">Lettura impossibile con due mazzi: ${bad.join(', ')}. Controlla.</p>` : ''}
           <div class="bur-felt">${melds || '<p class="t-small">Nessuna carta.</p>'}</div>
           ${table ? '<button type="button" class="btn" data-add-meld>Aggiungi un gruppo</button>' : ''}
@@ -280,6 +283,7 @@
         let melds = data.melds.filter(Array.isArray).map(m => m.map(c => BurracoScan.parse(c).code)).filter(m => m.length);
         if (group === 'hand' && melds.length) melds = [melds.flat()];
         scan.melds = melds;
+        scan.fixed = Array.isArray(data.fixed) ? data.fixed : [];
         if (!melds.length) return fail('Nella foto non vedo carte. Riprova più da vicino, oppure scrivi i punti.');
         show('check', { top: true });
       } catch (e) {

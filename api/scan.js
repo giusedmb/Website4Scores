@@ -61,10 +61,12 @@ async function handler(req, res) {
             else if (code === 429 || code >= 500) busy = true; else out.add(name);
             break;
           }
-          const text = data.choices?.[0]?.message?.content, melds = readMelds(typeof text === 'string' ? text : ''), bad = wrong(melds);
-          if (!bad.length) return res.status(200).json({ melds, model: name });
+          const text = data.choices?.[0]?.message?.content, read = readMelds(typeof text === 'string' ? text : '');
+          // An odd suit in a run has one answer; an odd rank deserves a second look first
+          const { melds, fixed } = kind === 'table' ? BurracoScan.repair(read, true) : { melds: read, fixed: [] }, bad = wrong(melds);
+          if (!bad.length) return res.status(200).json({ melds, fixed, model: name });
           tried.push(`${name} doubt ${bad.map(m => m.join(' ')).join(' / ')}`);
-          if (!doubt) { doubt = { melds, model: name }; end = Math.min(end, Date.now() + 20000); } // do not keep the player waiting
+          if (!doubt) { doubt = { read, model: name }; end = Math.min(end, Date.now() + 20000); } // do not keep the player waiting
           if (look) out.add(name);
           messages.push({ role: 'assistant', content: text }, { role: 'user', content: `This cannot be a meld: ${bad.map(m => m.join(' ')).join(' / ')}. At least one card was misread, probably one lying sideways (6, 8 and 9 look alike). Look at those cards again in the photo, count their pips, and reply with the full corrected JSON for all the melds.` });
         }
@@ -72,7 +74,7 @@ async function handler(req, res) {
     }
     if (doubt || !busy || list.every(x => out.has(x.name))) break;
   }
-  if (doubt) return res.status(200).json({ ...doubt, tried });
+  if (doubt) return res.status(200).json({ ...BurracoScan.repair(doubt.read), model: doubt.model, tried });
   return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable', tried });
 }
 handler.pause = 3000; // ms before asking the busy models again
