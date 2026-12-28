@@ -1,6 +1,7 @@
 const test = require('node:test'), assert = require('node:assert');
 process.env.OPENROUTER_API_KEY = 'test'; process.env.SCAN_MODELS = 'first,second';
 const handler = require('../api/scan.js');
+handler.pause = 0;
 console.error = () => {};
 
 async function call(replies, body = { image: 'data:image/jpeg;base64,AAAA', kind: 'table' }, method = 'POST') {
@@ -23,8 +24,14 @@ test('goes to the second model when the first is busy or answers nonsense', asyn
   }
 });
 test('errors', async () => {
-  assert.strictEqual((await call([{ status: 429 }, { status: 429 }])).status, 429);
+  assert.strictEqual((await call(Array(6).fill({ status: 429 }))).status, 429);
   assert.strictEqual((await call([says('no'), says('no')])).status, 502);
   assert.strictEqual((await call([], { image: 'http://x', kind: 'table' })).status, 400);
   assert.strictEqual((await call([], {}, 'GET')).status, 405);
+});
+test('asks busy models again, stops at the daily limit', async () => {
+  const again = await call([{ status: 429 }, { status: 503 }, says('{"melds":[["KS"]]}')]);
+  assert.deepStrictEqual([again.status, again.asked], [200, ['first', 'second', 'first']]);
+  const daily = await call([{ status: 429, body: { error: { message: 'Rate limit exceeded: free-models-per-day' } } }]);
+  assert.deepStrictEqual([daily.status, daily.json.reason, daily.asked], [429, 'daily', ['first']]);
 });

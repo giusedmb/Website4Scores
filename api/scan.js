@@ -1,7 +1,8 @@
 /* POST { image: "data:image/jpeg;base64,...", kind: "table" | "hand" } -> { melds: [["4H", ...], ...], model }
    Free open models through OpenRouter. Set OPENROUTER_API_KEY in Vercel; SCAN_MODELS (comma separated) replaces the default list. */
 const { BurracoScan } = require('../js/burraco-scan.js');
-const MODELS = (process.env.SCAN_MODELS || ['google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
+const MODELS = (process.env.SCAN_MODELS || ['particle-ai/particle-1:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
+const ROUNDS = 3;
 const PROMPT = {
   table: 'The photo shows the melds laid on the table by one side in the Italian card game Burraco (two French-suited decks with jokers). Each meld is a row or fan of overlapping cards. List every meld separately, and its cards in order. Identify each card from the visible corner index, one entry per physical card.',
   hand: 'The photo shows the cards left in a player\'s hand (two French-suited decks with jokers). List every card, all in one single meld, one entry per physical card.'
@@ -26,22 +27,37 @@ async function handler(req, res) {
   if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 4e6 || !PROMPT[kind]) return res.status(400).json({ error: 'bad_request' });
   let busy = false;
   const end = Date.now() + 54000; // Vercel stops the function at 60 seconds
-  for (const model of MODELS) {
-    const left = end - Date.now();
-    if (left < 4000) break;
-    try {
-      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST', signal: AbortSignal.timeout(Math.min(25000, left)),
-        headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, temperature: 0, max_tokens: 8000, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] }] })
-      });
-      if (!r.ok) { if (r.status === 429 || r.status === 503) busy = true; console.error('scan', model, r.status); continue; }
-      const data = await r.json(), text = data.choices?.[0]?.message?.content;
-      if (data.error?.code === 429 || data.error?.code === 503) busy = true;
-      return res.status(200).json({ melds: readMelds(typeof text === 'string' ? text : ''), model });
-    } catch (e) { console.error('scan', model, e.message); }
+  const tried = [], out = new Set(); // models that will not work for this photo
+  for (let round = 0; round < ROUNDS; round++) {
+    if (round) { if (end - Date.now() < handler.pause + 8000) break; await new Promise(done => setTimeout(done, handler.pause)); }
+    for (const model of MODELS) {
+      const left = end - Date.now();
+      if (left < 4000) break;
+      if (out.has(model)) continue;
+      try {
+        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST', signal: AbortSignal.timeout(Math.min(20000, left)),
+          headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+          // Thinking off: reading corners does not need it and it takes longer than the time allowed
+          body: JSON.stringify({ model, temperature: 0, max_tokens: 3000, reasoning: { enabled: false }, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] }] })
+        });
+        const data = await r.json(), code = r.ok ? data.error?.code : r.status;
+        if (code) {
+          const why = JSON.stringify(data.error || data).slice(0, 400);
+          console.error('scan', model, code, why);
+          tried.push(`${model} ${code}`);
+          if (/free-models-per-day/.test(why)) return res.status(429).json({ error: 'busy', reason: 'daily', tried });
+          if (code === 429 || code >= 500) busy = true; else out.add(model);
+          continue;
+        }
+        const text = data.choices?.[0]?.message?.content;
+        return res.status(200).json({ melds: readMelds(typeof text === 'string' ? text : ''), model });
+      } catch (e) { console.error('scan', model, e.message); tried.push(`${model} ${e.name === 'TimeoutError' ? 'timeout' : 'unreadable'}`); out.add(model); }
+    }
+    if (!busy) break;
   }
-  return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable' });
+  return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable', tried });
 }
+handler.pause = 6000; // ms before asking the busy models again
 module.exports = handler;
 module.exports.readMelds = readMelds;
