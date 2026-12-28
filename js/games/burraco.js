@@ -226,7 +226,7 @@
         const one = BurracoScan.summarize([meld]), value = R.sum(R.CARDS, one.cards);
         const kind = table && R.BURRACHI.find(b => one.burrachi[b.key]);
         points += value + (kind ? kind.points : 0);
-        const title = !table ? 'Carte in mano' : !BurracoScan.legal(meld) ? 'Da controllare: non è una scala né un gruppo' : kind ? `Burraco ${kind.label.toLowerCase()}` : cardsWord(meld.length);
+        const title = !table ? 'Carte in mano' : !BurracoScan.legal(meld) ? 'Da controllare' : kind ? `Burraco ${kind.label.toLowerCase()}` : cardsWord(meld.length);
         return `<div data-meld="${m}"><div class="bur-meld-head"><span>${title}</span><span>${value}${kind ? ` +${kind.points}` : ''}</span><button type="button" class="btn-icon" data-add-card="${m}" aria-label="Aggiungi una carta al gruppo ${m + 1}">${icon('plus')}</button>${table ? `<button type="button" class="btn-icon" data-remove-meld="${m}" aria-label="Togli il gruppo ${m + 1}">${icon('trash')}</button>` : ''}</div>
           <div class="bur-meld">${meld.map((code, i) => cardButton(code, m, i, p && p.m === m && p.i === i)).join('')}</div></div>`;
       }).join('');
