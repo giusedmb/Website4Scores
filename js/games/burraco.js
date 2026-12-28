@@ -222,7 +222,7 @@
       const sum = BurracoScan.summarize(scan.melds);
       const bad = BurracoScan.impossible(scan.melds).map(code => { const c = BurracoScan.parse(code); return c.joker ? 'jolly (più di 4)' : `${c.rank}${glyph(c.suit)} (più di 2)`; });
       const short = code => { const c = BurracoScan.parse(code); return `${c.rank}${glyph(c.suit)}`; };
-      const fixed = (scan.fixed || []).filter(f => scan.melds[f.meld]?.[f.card] === f.now).map(f => `${short(f.was)} → ${short(f.now)}`);
+      const fixed = (scan.fixed || []).filter(f => scan.melds[f.meld]?.[f.card] === f.now).map(f => f.was ? `${short(f.was)} → ${short(f.now)}` : `aggiunta ${short(f.now)}`);
       let points = 0;
       const melds = scan.melds.map((meld, m) => {
         const one = BurracoScan.summarize([meld]), value = R.sum(R.CARDS, one.cards);

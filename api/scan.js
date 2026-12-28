@@ -62,13 +62,13 @@ async function handler(req, res) {
             break;
           }
           const text = data.choices?.[0]?.message?.content, read = readMelds(typeof text === 'string' ? text : '');
-          // An odd suit in a run has one answer; an odd rank deserves a second look first
-          const { melds, fixed } = kind === 'table' ? BurracoScan.repair(read, true) : { melds: read, fixed: [] }, bad = wrong(melds);
+          // An odd suit in a run has one answer; a wrong or missing rank deserves a second look first
+          const { melds, fixed } = kind === 'table' ? BurracoScan.repair(read, !look) : { melds: read, fixed: [] }, bad = wrong(melds);
           if (!bad.length) return res.status(200).json({ melds, fixed, model: name });
           tried.push(`${name} doubt ${bad.map(m => m.join(' ')).join(' / ')}`);
           if (!doubt) { doubt = { read, model: name }; end = Math.min(end, Date.now() + 20000); } // do not keep the player waiting
           if (look) out.add(name);
-          messages.push({ role: 'assistant', content: text }, { role: 'user', content: `This cannot be a meld: ${bad.map(m => m.join(' ')).join(' / ')}. At least one card was misread, probably one lying sideways (6, 8 and 9 look alike). Look at those cards again in the photo, count their pips, and reply with the full corrected JSON for all the melds.` });
+          messages.push({ role: 'assistant', content: text }, { role: 'user', content: `This cannot be a meld: ${bad.map(m => m.join(' ')).join(' / ')}. What is on the table is always legal, so a card was misread, probably one lying sideways (6, 8 and 9 look alike), or a card of a run was missed because it is partly covered. Look at those cards again in the photo, count their pips, do not add cards you cannot see, and reply with the full corrected JSON for all the melds.` });
         }
       } catch (e) { console.error('scan', name, e.message); tried.push(`${name} ${e.name === 'TimeoutError' ? 'timeout' : 'unreadable'}`); out.add(name); }
     }

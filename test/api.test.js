@@ -54,3 +54,7 @@ test('an odd suit in a run is corrected at once and reported', async () => {
   const r = await call([says('{"melds":[["AD","KH","QD","JD"]]}')]);
   assert.deepStrictEqual([r.asked, r.json.melds, r.json.fixed], [['first'], [['AD', 'KD', 'QD', 'JD']], [{ meld: 0, card: 1, was: 'KH', now: 'KD' }]]);
 });
+test('a missing card is added only after a second look', async () => {
+  const gap = says('{"melds":[["4H","5H","7H"]]}'), r = await call([gap, gap]);
+  assert.deepStrictEqual([r.asked, r.json.melds, r.json.fixed[0].was], [['first', 'first'], [['4H', '5H', '6H', '7H']], '']);
+});

@@ -55,47 +55,67 @@ const BurracoScan = {
       return Math.max(...ranks) - Math.min(...ranks) + 1 - ranks.size <= wild;
     });
   },
-  /* Corrects cards that make a meld impossible, only when a single answer is possible.
-     suitsOnly: just the odd suits in a run (a K of hearts among diamonds). -> { melds, fixed: [{ meld, card, was, now }] } */
+  /* What is on the table was laid down legally, so an impossible meld was misread. In order: the odd suit in a run
+     (a heart among diamonds), one misread card, one card of a run that was not seen (4 5 7 gets its 6).
+     Only when a single answer is possible. suitsOnly: just the first.
+     -> { melds, fixed: [{ meld, card, was, now }] }, where was is '' for an added card */
   repair(melds, suitsOnly = false) {
     const out = melds.map(m => [...m]), fixed = [];
     const count = code => out.flat().filter(c => c === code).length;
+    const natural = c => !c.joker && c.n !== 2;
+    const inOrder = codes => [1, 14].some(ace => { // laid out as a run, up or down
+      const n = codes.map(x => this.parse(x)).filter(natural).map(c => c.n === 1 ? ace : c.n);
+      return n.every((x, k) => !k || x > n[k - 1]) || n.every((x, k) => !k || x < n[k - 1]);
+    });
     out.forEach((meld, m) => {
       if (this.legal(meld)) return;
-      const cards = meld.map(c => this.parse(c)), base = cards.filter(c => !c.joker && c.n !== 2);
-      const apply = next => {
-        next.forEach((now, card) => { if (now !== meld[card]) fixed.push({ meld: m, card, was: meld[card], now }); });
+      const cards = meld.map(c => this.parse(c)), base = cards.filter(natural);
+      const allowed = next => this.legal(next) && next.every((c, i) => c === meld[i] || count(c) < 2);
+      const apply = (next, added = -1) => { // added: where a new card went in
+        next.forEach((now, card) => {
+          const was = card === added ? '' : meld[added >= 0 && card > added ? card - 1 : card];
+          if (now !== was) fixed.push({ meld: m, card, was, now });
+        });
         out[m] = next;
       };
-      const allowed = next => this.legal(next) && next.every((c, i) => c === meld[i] || count(c) < 2);
-      // The suit most cards share, when the ranks already make a run
+      // The suit most cards share
       const suits = {}; base.forEach(c => { suits[c.suit] = (suits[c.suit] || 0) + 1; });
       const suit = Object.keys(suits).find(s => suits[s] * 3 >= base.length * 2);
-      if (suit) {
-        const next = cards.map((c, i) => c.joker || c.n === 2 ? meld[i] : c.rank + suit);
-        if (allowed(next)) return apply(next);
-      }
+      const suited = suit && cards.map((c, i) => natural(c) ? c.rank + suit : meld[i]);
+      if (suited && allowed(suited)) return apply(suited);
       if (suitsOnly) return;
-      // One card with another rank or another suit
-      const found = new Map();
-      const inOrder = codes => [1, 14].some(ace => { // laid out as a run, up or down
-        const n = codes.map(x => this.parse(x)).filter(c => !c.joker && c.n !== 2).map(c => c.n === 1 ? ace : c.n);
-        return n.every((x, k) => !k || x > n[k - 1]) || n.every((x, k) => !k || x < n[k - 1]);
-      });
-      const wasInOrder = inOrder(meld);
+      // One card with another rank or another suit. A run in order with a gap lacks a card instead: its ranks stay
+      const found = new Map(), ranks = inOrder(meld) ? [] : this.RANKS.filter(r => r !== '2');
       cards.forEach((c, i) => {
-        if (c.joker || c.n === 2) return;
-        // A run in order with a gap may hide a card that was not seen: its ranks are not touched
-        const ranks = wasInOrder ? [] : this.RANKS.filter(r => r !== '2').map(r => r + c.suit);
-        for (const code of [...ranks, ...[...'HDCS'].map(s => c.rank + s)]) {
+        if (!natural(c)) return;
+        for (const code of [...ranks.map(r => r + c.suit), ...[...'HDCS'].map(s => c.rank + s)]) {
           if (code === meld[i]) continue;
           const next = meld.map((x, k) => k === i ? code : x);
           if (!allowed(next)) continue;
-          const key = [...next].sort().join(), ordered = inOrder(next);
-          if (!found.has(key) || ordered) found.set(key, next);
+          const key = [...next].sort().join();
+          if (!found.has(key) || inOrder(next)) found.set(key, next);
         }
       });
-      if (found.size === 1) apply([...found.values()][0]);
+      const fits = [...found.values()], tidy = fits.filter(inOrder); // a card out of place is the misread one
+      if (fits.length === 1 || tidy.length === 1) return apply(tidy[0] || fits[0]);
+      // One card of the run that was not seen
+      if (!suited || !inOrder(suited) || suited.some((c, i) => c !== meld[i] && count(c) > 1)) return;
+      const full = [], ace = suited.indexOf('A' + suit), three = suited.indexOf('3' + suit);
+      const low = this.RANKS.slice(2).map(r => suited.indexOf(r + suit)).filter(i => i >= 0); // where 3, 4, 5… lie
+      const up = low.every((x, k) => !k || x > low[k - 1]), down = low.every((x, k) => !k || x < low[k - 1]);
+      if (ace >= 0 && three >= 0 && Math.abs(ace - three) === 1 && (ace < three ? up : down) && count('2' + suit) < 2) {
+        const at = Math.max(ace, three), next = [...suited.slice(0, at), '2' + suit, ...suited.slice(at)];
+        if (this.legal(next)) return apply(next, at);
+      }
+      for (const r of this.RANKS.filter(r => r !== '2')) { // a 2 would fit any gap as a wild card, but the rank itself is likelier
+        const code = r + suit;
+        if (count(code) > 1 || !this.legal([...suited, code])) continue;
+        let at = suited.length;
+        for (let k = 0; k <= suited.length; k++) if (inOrder([...suited.slice(0, k), code, ...suited.slice(k)])) { at = k; break; }
+        full.push({ at, next: [...suited.slice(0, at), code, ...suited.slice(at)], worth: `${this.kind(code)} ${this.burraco([...suited, code])}` });
+      }
+      // Next to a wild card two ranks can fit: fine when they are worth the same
+      if (full.length && full.every(f => f.worth === full[0].worth)) apply(full[0].next, full[0].at);
     });
     return { melds: out, fixed };
   },
