@@ -1,5 +1,6 @@
 /* POST { image: "data:image/jpeg;base64,...", kind: "table" | "hand" } -> { melds: [["4H", ...], ...], model }
-   Free open models through OpenRouter. Set OPENROUTER_API_KEY in Vercel; SCAN_MODELS (comma separated) replaces the default list. */
+   Free open models. GROQ_API_KEY: asked first, its free limit belongs to the account alone. OPENROUTER_API_KEY: the reserve,
+   shared with everybody and often busy; SCAN_MODELS (comma separated) replaces its default list. One key is enough. */
 const { BurracoScan } = require('../js/burraco-scan.js');
 const MODELS = (process.env.SCAN_MODELS || ['particle-ai/particle-1:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-super-vl:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
 const ROUNDS = 15; // free places come and go within seconds, so keep asking until the time is over
@@ -19,10 +20,17 @@ function readMelds(text) {
   return melds;
 }
 
+const GROQ_MODEL = 'qwen/qwen3.8-27b';
+const services = () => [
+  ...(process.env.GROQ_API_KEY ? [{ model: GROQ_MODEL, name: 'groq ' + GROQ_MODEL, url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, extra: { reasoning_effort: 'none', max_completion_tokens: 2000 } }] : []),
+  ...(process.env.OPENROUTER_API_KEY ? MODELS.map(model => ({ model, name: model, url: 'https://openrouter.ai/api/v1/chat/completions', key: process.env.OPENROUTER_API_KEY, extra: { reasoning: { enabled: false }, max_tokens: 3000 } })) : [])
+];
+
 async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
-  if (!process.env.OPENROUTER_API_KEY) return res.status(503).json({ error: 'not_configured' });
+  const list = services();
+  if (!list.length) return res.status(503).json({ error: 'not_configured' });
   const { image, kind } = req.body || {};
   if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 4e6 || !PROMPT[kind]) return res.status(400).json({ error: 'bad_request' });
   let busy = false;
@@ -30,31 +38,31 @@ async function handler(req, res) {
   const tried = [], out = new Set(); // models that will not work for this photo
   for (let round = 0; round < ROUNDS; round++) {
     if (round) { if (end - Date.now() < handler.pause + 8000) break; await new Promise(done => setTimeout(done, handler.pause)); }
-    for (const model of MODELS) {
+    for (const { model, name, url, key, extra } of list) {
       const left = end - Date.now();
       if (left < 4000) break;
-      if (out.has(model)) continue;
+      if (out.has(name)) continue;
       try {
-        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        const r = await fetch(url, {
           method: 'POST', signal: AbortSignal.timeout(Math.min(20000, left)),
-          headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           // Thinking off: reading corners does not need it and it takes longer than the time allowed
-          body: JSON.stringify({ model, temperature: 0, max_tokens: 3000, reasoning: { enabled: false }, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] }] })
+          body: JSON.stringify({ model, temperature: 0, ...extra, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] }] })
         });
         const data = await r.json(), code = r.ok ? data.error?.code : r.status;
         if (code) {
           const why = JSON.stringify(data.error || data).slice(0, 400);
-          console.error('scan', model, code, why);
-          tried.push(`${model} ${code}`);
-          if (/free-models-per-day/.test(why)) return res.status(429).json({ error: 'busy', reason: 'daily', tried });
-          if (code === 429 || code >= 500) busy = true; else out.add(model);
+          console.error('scan', name, code, why);
+          tried.push(`${name} ${code}`);
+          if (/free-models-per-day/.test(why)) { busy = true; MODELS.forEach(m => out.add(m)); continue; }
+          if (code === 429 || code >= 500) busy = true; else out.add(name);
           continue;
         }
         const text = data.choices?.[0]?.message?.content;
-        return res.status(200).json({ melds: readMelds(typeof text === 'string' ? text : ''), model });
-      } catch (e) { console.error('scan', model, e.message); tried.push(`${model} ${e.name === 'TimeoutError' ? 'timeout' : 'unreadable'}`); out.add(model); }
+        return res.status(200).json({ melds: readMelds(typeof text === 'string' ? text : ''), model: name });
+      } catch (e) { console.error('scan', name, e.message); tried.push(`${name} ${e.name === 'TimeoutError' ? 'timeout' : 'unreadable'}`); out.add(name); }
     }
-    if (!busy) break;
+    if (!busy || list.every(x => out.has(x.name))) break;
   }
   return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable', tried });
 }

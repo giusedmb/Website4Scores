@@ -33,5 +33,12 @@ test('asks busy models again, stops at the daily limit', async () => {
   const again = await call([{ status: 429 }, { status: 503 }, says('{"melds":[["KS"]]}')]);
   assert.deepStrictEqual([again.status, again.asked], [200, ['first', 'second', 'first']]);
   const daily = await call([{ status: 429, body: { error: { message: 'Rate limit exceeded: free-models-per-day' } } }]);
-  assert.deepStrictEqual([daily.status, daily.json.reason, daily.asked], [429, 'daily', ['first']]);
+  assert.deepStrictEqual([daily.status, daily.asked], [429, ['first']]);
+});
+test('groq goes first when its key is set, the shared models are the reserve', async () => {
+  process.env.GROQ_API_KEY = 'g';
+  try {
+    const r = await call([{ status: 429 }, says('{"melds":[["KS"]]}')]);
+    assert.deepStrictEqual([r.status, r.asked], [200, ['qwen/qwen3.8-27b', 'first']]);
+  } finally { delete process.env.GROQ_API_KEY; }
 });

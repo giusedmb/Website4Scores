@@ -25,14 +25,15 @@ Segnapunti per Burraco, Scopa, Briscola, Bisca, Ciccopaolo, Scala 40 e per quals
 
 Nella mano di Burraco si può fotografare le carte calate o quelle rimaste in mano. L'app mostra le carte lette, si correggono quelle sbagliate e solo dopo si accettano i punti. Il conteggio è fatto dall'app, il modello legge soltanto le carte.
 
-La funzione `api/scan.js` usa modelli gratuiti tramite [OpenRouter](https://openrouter.ai). Per attivarla, in Vercel: **Settings, Environment Variables**
+La funzione `api/scan.js` usa modelli gratuiti tramite [Groq](https://console.groq.com) e [OpenRouter](https://openrouter.ai). Per attivarla, in Vercel: **Settings, Environment Variables**
 
 | Variabile | Valore |
 | :--- | :--- |
-| `OPENROUTER_API_KEY` | la chiave creata su openrouter.ai (obbligatoria) |
+| `GROQ_API_KEY` | consigliata: chiave gratuita di console.groq.com, con un limite solo tuo |
+| `OPENROUTER_API_KEY` | riserva: chiave di openrouter.ai, modelli condivisi e spesso occupati. Basta una delle due |
 | `SCAN_MODELS` | facoltativa: altri modelli, separati da virgola, al posto di quelli predefiniti |
 
-Senza la chiave tutto il resto funziona e la foto dice che non è attiva. La foto viene inviata a OpenRouter e al fornitore del modello, il sito non la conserva. I modelli gratuiti sono condivisi con tutti gli utenti di OpenRouter e spesso sono occupati: la funzione continua a chiedere per quasi un minuto, poi invita a riprovare o a scrivere i punti.
+Senza la chiave tutto il resto funziona e la foto dice che non è attiva. La foto viene inviata a Groq oppure a OpenRouter e al fornitore del modello, il sito non la conserva. I modelli gratuiti sono condivisi con tutti gli utenti di OpenRouter e spesso sono occupati: la funzione continua a chiedere per quasi un minuto, poi invita a riprovare o a scrivere i punti.
 
 ## Sviluppo
 
