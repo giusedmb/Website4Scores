@@ -198,7 +198,7 @@
     /* --- photo views --- */
 
     const readingView = () => ({
-      body: '<div class="card aura-sky" role="status"><h3 class="t-title">Leggo le carte</h3><p class="muted">Può volerci qualche decina di secondi.</p></div>',
+      body: '<div class="card aura-sky" role="status"><h3 class="t-title">Leggo le carte</h3><p class="muted">Può volerci fino a un minuto.</p></div>',
       foot: '<button type="button" class="btn" data-scan-cancel>Annulla</button>'
     });
 
@@ -440,7 +440,7 @@
         <div class="row"><h2 class="t-title">${esc(s.name)}</h2>${lead ? '<span class="muted t-small">In testa</span>' : ''}</div>
         <div class="t-metric ${total < 0 ? 'neg' : ''}">${plain(total)}</div>
         <div class="track"><i style="width:${Math.max(0, Math.min(100, total / game.targetScore * 100))}%"></i></div>
-        <span class="muted t-small">${missing > 0 ? `Mancano ${missing}` : 'Obiettivo raggiunto'}</span>
+        <span class="muted t-small">${missing > 0 ? `${missing === 1 ? 'Manca' : 'Mancano'} ${missing}` : 'Obiettivo raggiunto'}</span>
       </section>`;
     }).join('');
 

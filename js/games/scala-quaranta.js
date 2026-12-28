@@ -274,7 +274,7 @@ if (typeof Games !== 'undefined') Games['scala-quaranta'] = (() => {
             const left = game.targetScore - p.currentScore;
             const again = p.reentriesCount ? ` · ${p.reentriesCount === 1 ? '1 rientro' : `${p.reentriesCount} rientri`}` : '';
             const status = p.isEliminated ? `Fuori${again}`
-                : left < R.CLOSE_MARGIN ? `<span class="pill pill-peach">Mancano ${left}</span>${again}`
+                : left < R.CLOSE_MARGIN ? `<span class="pill pill-peach">${left === 1 ? 'Manca' : 'Mancano'} ${left}</span>${again}`
                 : `Mancano ${left}${again}`;
             return `<div class="card scala-player ${p === leader ? 'aura-mint' : ''} ${p.isEliminated ? 'scala-out' : ''}">
                 <div class="row"><span class="grow"><strong class="t-title clip scala-name">${esc(p.name)}</strong><span class="t-small muted">${status}</span></span><span class="t-metric">${p.currentScore}</span></div>

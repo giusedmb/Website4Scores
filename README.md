@@ -32,7 +32,7 @@ La funzione `api/scan.js` usa modelli gratuiti tramite [OpenRouter](https://open
 | `OPENROUTER_API_KEY` | la chiave creata su openrouter.ai (obbligatoria) |
 | `SCAN_MODELS` | facoltativa: altri modelli, separati da virgola, al posto di quelli predefiniti |
 
-Senza la chiave tutto il resto funziona e la foto dice che non è attiva. La foto viene inviata a OpenRouter e al fornitore del modello, il sito non la conserva. I modelli gratuiti hanno un limite giornaliero di richieste.
+Senza la chiave tutto il resto funziona e la foto dice che non è attiva. La foto viene inviata a OpenRouter e al fornitore del modello, il sito non la conserva. I modelli gratuiti sono condivisi con tutti gli utenti di OpenRouter e spesso sono occupati: la funzione continua a chiedere per quasi un minuto, poi invita a riprovare o a scrivere i punti.
 
 ## Sviluppo
 
