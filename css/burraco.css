@@ -1,0 +1,41 @@
+/* burraco */
+
+/* Game screen */
+.bur-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bur-nets { text-align: right; font-weight: 500; }
+.bur-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+
+/* Hand sheet: tight enough for one side to fit on a phone */
+.bur-sheet .sheet-head h2 { flex: 1; display: grid; }
+.bur-sheet .sheet-head h2 > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 22px; line-height: 28px; }
+.bur-sheet .sheet-body { gap: var(--s2); padding-bottom: var(--s3); }
+.bur-sheet .card { padding: var(--s3); gap: var(--s2); }
+.bur-sheet .card > .row > .seg { flex: 1; max-width: 232px; }
+.bur-closer.bur-closer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.bur-closer button { overflow-wrap: anywhere; }
+.bur-total { min-height: 48px; }
+.bur-foot-row { display: flex; gap: var(--s2); }
+.bur-foot-row > .btn-primary { flex: 1; width: auto; }
+.bur-foot-row > .btn { min-height: 52px; }
+
+/* Photo check: the cards read, drawn on the table */
+.bur-felt { background: var(--felt); color: var(--card-face); border-radius: var(--r-lg); padding: var(--s2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.bur-felt .btn-icon { color: var(--card-face); }
+.bur-felt .btn-icon:hover { background: none; }
+.bur-meld-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--touch); padding-left: var(--s1); font-size: 14px; font-weight: 500; }
+.bur-meld-head > span:first-child { flex: 1; }
+.bur-meld { display: flex; flex-wrap: wrap; row-gap: var(--s2); }
+/* 44px of each card stays visible, so every card is a full touch target */
+.bur-card { width: 52px; height: 68px; flex: none; margin-right: -8px; border-radius: var(--r-md); background: var(--card-face); color: var(--card-black); box-shadow: -1px 0 3px var(--scrim); display: grid; align-content: start; justify-items: start; padding: 6px 0 0 8px; font-size: 18px; line-height: 20px; font-weight: 600; }
+.bur-card:last-child { margin-right: 0; }
+.bur-card-red { color: var(--card-red); }
+.bur-card-unknown { box-shadow: inset 0 0 0 3px var(--peach); }
+.bur-card-on { outline: 3px solid var(--sky); outline-offset: -3px; }
+
+/* Card picker */
+.bur-ranks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.bur-suits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.bur-ranks button, .bur-suits button { min-height: var(--touch); border-radius: var(--r-md); background: var(--surface-sunken); font-weight: 600; }
+.bur-suits button { font-size: 22px; }
+.bur-suits .bur-red { color: var(--danger); }
+.bur-ranks button[aria-pressed="true"], .bur-suits button[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); }

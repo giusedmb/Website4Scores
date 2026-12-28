@@ -1,194 +1,43 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Score Tracker - Calcolatore Punteggi</title>
-    <!-- Google Fonts: Inter & Outfit -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0e0f" media="(prefers-color-scheme: dark)">
+  <title>Segnapunti</title>
+  <meta name="description" content="Segnapunti per burraco, scopa, briscola, bisca, ciccopaolo e scala 40.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/app-180.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/burraco.css">
+  <link rel="stylesheet" href="css/scopa.css">
+  <link rel="stylesheet" href="css/briscola.css">
+  <link rel="stylesheet" href="css/scala.css">
 </head>
 <body>
-    <div id="app">
-        <!-- HEADER (Shared for main screens) -->
-        <header class="app-header" id="main-header">
-            <div class="header-container">
-                <span class="subtitle">SCEGLI UN GIOCO</span>
-                <h1>Score Tracker</h1>
-            </div>
-        </header>
-
-        <!-- MAIN CONTENT AREA -->
-        <main class="app-content">
-            <!-- SCREEN: GIOCHI (DASHBOARD) -->
-            <section id="screen-giochi" class="screen-panel">
-                <!-- Registered Players Scroll -->
-                <div class="players-section">
-                    <span class="section-title">GIOCATORI REGISTRATI</span>
-                    <div class="players-scroll-container">
-                        <div id="dashboard-players-list" class="players-list-scroll">
-                            <!-- Dynamically generated player pills -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Games Grid -->
-                <div class="games-section">
-                    <span class="section-title">I TUOI GIOCHI</span>
-                    <div class="games-grid">
-                        <!-- Card: Scopa -->
-                        <div class="game-card" data-game="scopa">
-                            <div class="game-icon-wrapper orange">
-                                <i data-lucide="diamond"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Scopa <span class="active-badge hidden" id="badge-scopa">ATTIVO</span></h3>
-                                <p>Carte, Primiera, Settebello, Denari, Scope.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Briscola -->
-                        <div class="game-card" data-game="briscola">
-                            <div class="game-icon-wrapper red">
-                                <i data-lucide="heart"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Briscola <span class="active-badge hidden" id="badge-briscola">ATTIVO</span></h3>
-                                <p>Traccia i punti della smazzata (120 pt totali).</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Bisca -->
-                        <div class="game-card" data-game="bisca">
-                            <div class="game-icon-wrapper purple">
-                                <i data-lucide="spade"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Bisca <span class="active-badge hidden" id="badge-bisca">ATTIVO</span></h3>
-                                <p>Gioco ad eliminazione a vite. L'ultimo sopravvissuto vince.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Ciccopaolo -->
-                        <div class="game-card" data-game="ciccopaolo">
-                            <div class="game-icon-wrapper green">
-                                <i data-lucide="club"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Ciccopaolo <span class="active-badge hidden" id="badge-ciccopaolo">ATTIVO</span></h3>
-                                <p>Variante Scopa con calcolo smazzate alla meglio di 3.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Scala 40 -->
-                        <div class="game-card" data-game="scala-quaranta">
-                            <div class="game-icon-wrapper teal">
-                                <i data-lucide="layers"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Scala 40 <span class="active-badge hidden" id="badge-scala-quaranta">ATTIVO</span></h3>
-                                <p>Punti Scala 40 con calcolatore carte in mano e resurrezione.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Burraco -->
-                        <div class="game-card" data-game="burraco">
-                            <div class="game-icon-wrapper indigo">
-                                <i data-lucide="wallet-cards"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Burraco <span class="active-badge hidden" id="badge-burraco">ATTIVO</span></h3>
-                                <p>Burrachi, carte calate, pozzetto e penalità mano per mano.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-
-                        <!-- Card: Punti Standard -->
-                        <div class="game-card" data-game="standard">
-                            <div class="game-icon-wrapper blue">
-                                <i data-lucide="list-todo"></i>
-                            </div>
-                            <div class="game-info">
-                                <h3>Punti (Standard) <span class="active-badge hidden" id="badge-standard">ATTIVO</span></h3>
-                                <p>Calcolo generico dei punti a round per qualsiasi gioco.</p>
-                            </div>
-                            <i data-lucide="chevron-right" class="chevron"></i>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- SCREEN: GIOCATORI (PLAYER MANAGEMENT) -->
-            <section id="screen-giocatori" class="screen-panel hidden">
-                <div class="player-management-container">
-                    <!-- Add Player Form -->
-                    <div class="settings-card">
-                        <span class="card-section-title">AGGIUNGI GIOCATORE</span>
-                        <form id="add-player-form" class="inline-form">
-                            <input type="text" id="new-player-name-input" placeholder="Nome Giocatore" required autocomplete="off">
-                            <button type="submit" class="btn-icon-accent"><i data-lucide="plus-circle"></i></button>
-                        </form>
-                    </div>
-
-                    <!-- Players List -->
-                    <div class="settings-card">
-                        <span class="card-section-title" id="players-list-title">GIOCATORI SALVATI (0)</span>
-                        <div id="full-players-list" class="players-list-vertical">
-                            <!-- Dynamic players list -->
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- SCREEN: ACTIVE GAME / SETUP TEMPLATE -->
-            <section id="screen-game" class="screen-panel hidden">
-                <div id="game-container">
-                    <!-- Dynamically populated setup view or active gameplay view -->
-                </div>
-            </section>
-        </main>
-
-        <!-- BOTTOM NAVIGATION BAR -->
-        <nav class="app-nav">
-            <button class="nav-item active" data-tab="giochi">
-                <i data-lucide="gamepad-2"></i>
-                <span>Giochi</span>
-            </button>
-            <button class="nav-item" data-tab="giocatori">
-                <i data-lucide="users"></i>
-                <span>Giocatori</span>
-            </button>
-        </nav>
-    </div>
-
-    <!-- MODAL BACKDROP -->
-    <div id="modal-container" class="modal-overlay hidden">
-        <div class="modal-card animate-slide-up">
-            <div class="modal-header">
-                <h2 id="modal-title">Titolo Modal</h2>
-                <button id="modal-close-btn" class="btn-close"><i data-lucide="x"></i></button>
-            </div>
-            <div class="modal-body" id="modal-body-content">
-                <!-- Dynamically generated modal content -->
-            </div>
-        </div>
-    </div>
-
-    <!-- PERSISTENT CELEBRATION OVERLAY -->
-    <div id="celebration-overlay" class="celebration-overlay hidden">
-        <!-- Dynamically rendered winner/trophy screen -->
-    </div>
-
-    <!-- Application Script -->
-    <script src="app.js"></script>
+  <main id="main" class="screen"></main>
+  <nav id="tabbar" class="tabbar" aria-label="Sezioni">
+    <button type="button" data-tab="giochi"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2"/><path d="m14 7 4.200 1.100a2 2 0 0 1 1.400 2.500l-2.200 8a2 2 0 0 1-2.400 1.400"/></svg>Giochi</button>
+    <button type="button" data-tab="cronologia"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Cronologia</button>
+    <button type="button" data-tab="giocatori"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500a6.500 6.500 0 0 1 3.500 5.500"/></svg>Giocatori</button>
+  </nav>
+  <script src="js/core.js"></script>
+  <script src="js/burraco-rules.js"></script>
+  <script src="js/burraco-scan.js"></script>
+  <script src="js/primiera.js"></script>
+  <script src="js/games/burraco.js"></script>
+  <script src="js/games/scopa.js"></script>
+  <script src="js/games/briscola.js"></script>
+  <script src="js/games/bisca.js"></script>
+  <script src="js/games/ciccopaolo.js"></script>
+  <script src="js/games/scala-quaranta.js"></script>
+  <script src="js/games/standard.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

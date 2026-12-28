@@ -1,0 +1,1 @@
+{ "name": "Segnapunti", "short_name": "Segnapunti", "lang": "it", "start_url": "./", "display": "standalone", "background_color": "#f4f4f1", "theme_color": "#f4f4f1", "icons": [{ "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }, { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

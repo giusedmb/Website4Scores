@@ -1,0 +1,30 @@
+const test = require('node:test'), assert = require('node:assert');
+process.env.OPENROUTER_API_KEY = 'test'; process.env.SCAN_MODELS = 'first,second';
+const handler = require('../api/scan.js');
+console.error = () => {};
+
+async function call(replies, body = { image: 'data:image/jpeg;base64,AAAA', kind: 'table' }, method = 'POST') {
+  const asked = []; let status, json;
+  global.fetch = async (url, o) => { asked.push(JSON.parse(o.body).model); const r = replies.shift(); return new Response(JSON.stringify(r.body || {}), { status: r.status || 200 }); };
+  const res = { setHeader() {}, status(s) { status = s; return this; }, json(j) { json = j; } };
+  await handler({ method, body }, res);
+  return { status, json, asked };
+}
+const says = content => ({ body: { choices: [{ message: { content } }] } });
+
+test('reads the melds, also when the model wraps the JSON in text', async () => {
+  const r = await call([says('```json\n{"melds":[["4H","5h","zz"],[]]}\n```')]);
+  assert.deepStrictEqual([r.status, r.json.melds, r.asked], [200, [['4H', '5H', '?']], ['first']]);
+});
+test('goes to the second model when the first is busy or answers nonsense', async () => {
+  for (const bad of [{ status: 429 }, { status: 500 }, says('sorry')]) {
+    const r = await call([bad, says('{"melds":[]}')]);
+    assert.deepStrictEqual([r.status, r.json.model], [200, 'second']);
+  }
+});
+test('errors', async () => {
+  assert.strictEqual((await call([{ status: 429 }, { status: 429 }])).status, 429);
+  assert.strictEqual((await call([says('no'), says('no')])).status, 502);
+  assert.strictEqual((await call([], { image: 'http://x', kind: 'table' })).status, 400);
+  assert.strictEqual((await call([], {}, 'GET')).status, 405);
+});

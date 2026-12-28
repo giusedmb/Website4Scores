@@ -1,0 +1,14 @@
+/* Scala 40 and Punti liberi */
+.scala-name { display: block; }
+.scala-entry { padding: var(--s2) var(--s3) var(--s3); gap: var(--s2); }
+.scala-controls { display: grid; grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2); }
+.scala-controls .field { width: 100%; padding: 0 var(--s3); }
+.scala-controls .btn { min-height: 48px; padding: 0 var(--s1); font-size: 14px; }
+.scala-toggle[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); border-color: transparent; }
+.scala-player { gap: var(--s2); padding: var(--s3) var(--s4); }
+.scala-out { background: var(--surface-sunken); border-color: transparent; }
+.scala-out .t-metric, .scala-out .t-title { color: var(--ink-muted); }
+.scala-pill-out { background: var(--rose-tint); color: var(--danger); }
+.scala-scores { display: flex; flex-wrap: wrap; column-gap: var(--s3); }
+.scala-scores > span { overflow-wrap: anywhere; }
+.scala-sign { width: var(--touch); padding: 0; flex: none; font-size: 20px; }

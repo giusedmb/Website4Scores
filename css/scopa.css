@@ -1,0 +1,33 @@
+/* Scopa, Ciccopaolo and the Primiera calculator. */
+.scopa-score { gap: var(--s2); align-content: start; }
+.scopa-three { gap: var(--s2); }
+.scopa-three .scopa-score { padding: var(--s2); }
+.scopa-rounds { gap: 0; padding-block: var(--s1); }
+.scopa-rounds .list-row { padding-block: var(--s3); }
+.scopa-round { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.scopa-who { display: flex; gap: var(--s2); margin-top: var(--s1); }
+.scopa-pts { min-width: 28px; }
+.scopa-words { padding-left: 36px; }
+
+.scopa-line { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: var(--s2); }
+.scopa-stacked { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.scopa-label { font-size: 14px; line-height: 18px; font-weight: 600; }
+.scopa-calc { display: grid; align-content: center; justify-items: start; min-height: var(--touch); text-align: left; }
+.scopa-calc > span + span { font-weight: 500; color: var(--sky-ink); }
+.scopa-stacked .scopa-calc { grid-auto-flow: column; justify-content: space-between; }
+.scopa-sheet .seg button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; padding-inline: 4px; }
+.scopa-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.scopa-live { display: flex; gap: var(--s3); }
+.scopa-live > span { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: var(--s2); }
+
+.scopa-tabs { display: flex; gap: var(--s2); }
+.scopa-tab { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-height: var(--touch); padding: var(--s1) var(--s2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); }
+.scopa-tab[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); border-color: transparent; }
+.scopa-suit { display: grid; gap: var(--s1); }
+.scopa-ranks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s1); }
+.scopa-ranks button { min-height: var(--touch); display: grid; align-content: center; justify-items: center; font-size: 14px; line-height: 18px; font-weight: 600; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
+.scopa-ranks button > span + span { font-weight: 400; color: var(--ink-muted); }
+.scopa-ranks button[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); border-color: transparent; }
+.scopa-ranks button[aria-pressed="true"] > span + span { color: inherit; }
+.scopa-ranks button:disabled { opacity: .3; }
+.scopa-result { text-align: center; font-weight: 600; }

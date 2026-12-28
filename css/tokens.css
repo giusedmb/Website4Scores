@@ -1,0 +1,22 @@
+/* Soft Vitals tokens. The only file with colour values. Light by default, dark from the system or data-theme. */
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#f4f4f1, #0e0e0f); --surface: light-dark(#ffffff, #18181a); --surface-sunken: light-dark(#efefec, #222225);
+  --selected: light-dark(#ffffff, #3d3d41); --line: light-dark(#e6e6e2, #2b2b2f);
+  --ink: light-dark(#151515, #f3f3f1); --ink-secondary: light-dark(#3d3d3b, #d0d0cd); --ink-muted: light-dark(#686865, #9c9c99); --ink-faint: light-dark(#a3a3a0, #66666a);
+  --inverse: light-dark(#1b1b1d, #f3f3f1); --on-inverse: light-dark(#ffffff, #151515);
+  --mint-tint: light-dark(#e6f3e1, #15231a); --mint-glow: light-dark(#c9e8bf, #1f3a24); --mint-soft: light-dark(#d3ecca, #24402a); --mint: light-dark(#86c97b, #8fd383); --mint-ink: light-dark(#336b2f, #a8e39c);
+  --peach-tint: light-dark(#fbe7d7, #2a1c12); --peach-glow: light-dark(#f6c896, #4a2c14); --peach: light-dark(#f0a352, #f3ad63); --peach-ink: light-dark(#94500f, #f6c08a);
+  --sky-tint: light-dark(#e9effb, #151b2b); --sky-glow: light-dark(#cfdaf6, #1c2846); --sky: light-dark(#97abee, #a3b5f3); --sky-ink: light-dark(#3b5bd6, #8ea6ff);
+  --rose-tint: light-dark(#fbeeed, #28181a); --rose-glow: light-dark(#f6d9d6, #3a2022);
+  --butter-tint: light-dark(#faf0d8, #282214); --butter-ink: light-dark(#7f5a0c, #efcb75);
+  /* one colour per game, for its icon, its card and the tint of its header */
+  --g-burraco: light-dark(#2e7d5b, #3a9a71); --g-scopa: light-dark(#d2701a, #e98c37); --g-briscola: light-dark(#3658c9, #5478ea); --g-bisca: light-dark(#c93a55, #e55d76); --g-ciccopaolo: light-dark(#a87908, #cf9b1d); --g-scala-quaranta: light-dark(#6d47ba, #8d68da); --g-standard: light-dark(#2f7486, #4594a8);
+  --danger: light-dark(#b3261e, #ff9d94); --scrim: light-dark(#15151566, #000000a6);
+  --felt: #24563f; --card-face: #ffffff; --card-black: #151515; --card-red: #b3261e;
+  --shadow-float: 0 2px 6px #1515150f, 0 12px 28px -10px #15151555;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --r-md: 10px; --r-lg: 16px; --r-xl: 20px; --r-full: 999px; --touch: 44px;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
