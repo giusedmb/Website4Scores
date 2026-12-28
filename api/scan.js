@@ -1,8 +1,8 @@
 /* POST { image: "data:image/jpeg;base64,...", kind: "table" | "hand" } -> { melds: [["4H", ...], ...], model }
    Free open models through OpenRouter. Set OPENROUTER_API_KEY in Vercel; SCAN_MODELS (comma separated) replaces the default list. */
 const { BurracoScan } = require('../js/burraco-scan.js');
-const MODELS = (process.env.SCAN_MODELS || ['particle-ai/particle-1:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
-const ROUNDS = 3;
+const MODELS = (process.env.SCAN_MODELS || ['particle-ai/particle-1:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-super-vl:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
+const ROUNDS = 15; // free places come and go within seconds, so keep asking until the time is over
 const PROMPT = {
   table: 'The photo shows the melds laid on the table by one side in the Italian card game Burraco (two French-suited decks with jokers). Each meld is a row or fan of overlapping cards. List every meld separately, and its cards in order. Identify each card from the visible corner index, one entry per physical card.',
   hand: 'The photo shows the cards left in a player\'s hand (two French-suited decks with jokers). List every card, all in one single meld, one entry per physical card.'
@@ -58,6 +58,6 @@ async function handler(req, res) {
   }
   return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable', tried });
 }
-handler.pause = 6000; // ms before asking the busy models again
+handler.pause = 3000; // ms before asking the busy models again
 module.exports = handler;
 module.exports.readMelds = readMelds;

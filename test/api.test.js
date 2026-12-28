@@ -24,7 +24,7 @@ test('goes to the second model when the first is busy or answers nonsense', asyn
   }
 });
 test('errors', async () => {
-  assert.strictEqual((await call(Array(6).fill({ status: 429 }))).status, 429);
+  assert.strictEqual((await call(Array(30).fill({ status: 429 }))).status, 429);
   assert.strictEqual((await call([says('no'), says('no')])).status, 502);
   assert.strictEqual((await call([], { image: 'http://x', kind: 'table' })).status, 400);
   assert.strictEqual((await call([], {}, 'GET')).status, 405);
