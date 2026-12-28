@@ -42,3 +42,11 @@ test('groq goes first when its key is set, the shared models are the reserve', a
     assert.deepStrictEqual([r.status, r.asked], [200, ['qwen/qwen3.8-27b', 'first']]);
   } finally { delete process.env.GROQ_API_KEY; }
 });
+test('an impossible meld is looked at again, then by the next model, then returned as it is', async () => {
+  const gap = says('{"melds":[["AD","KD","QD","JD","10D","8D","6D"]]}'), good = says('{"melds":[["AD","KD","QD","JD","10D","9D","8D"]]}');
+  assert.deepStrictEqual((await call([gap, good])).asked, ['first', 'first']);
+  const second = await call([gap, gap, good]);
+  assert.deepStrictEqual([second.asked, second.json.melds[0][6]], [['first', 'first', 'second'], '8D']);
+  const none = await call([gap, gap, gap, gap]);
+  assert.deepStrictEqual([none.status, none.json.melds[0][6]], [200, '6D']);
+});

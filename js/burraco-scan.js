@@ -15,10 +15,10 @@ const BurracoScan = {
     if (c.joker) return 'jolly';
     return c.n === 2 ? 'two' : c.n === 1 ? 'ace' : c.n >= 8 ? 'high' : 'low';
   },
-  /* 'clean' | 'semi' | 'dirty' | null (fewer than 7 cards, or a card still unknown) */
+  /* 'clean' | 'semi' | 'dirty' | null (fewer than 7 cards, a card still unknown, or cards that cannot be a meld) */
   burraco(codes) {
     const cards = codes.map(c => this.parse(c));
-    if (cards.length < 7 || cards.some(c => c.unknown)) return null;
+    if (cards.length < 7 || cards.some(c => c.unknown) || !this.legal(codes)) return null;
     const jokers = cards.filter(c => c.joker).length, twos = cards.filter(c => c.n === 2), base = cards.filter(c => !c.joker && c.n !== 2);
     if (!base.length) return 'dirty';
     if (base.every(c => c.rank === base[0].rank)) { // set: every joker and 2 is wild
@@ -40,6 +40,20 @@ const BurracoScan = {
     if (!best.length) return 'dirty';
     best.sort((a, b) => a.wild - b.wild || b.longest - a.longest);
     return best[0].wild === 0 ? 'clean' : best[0].longest >= 7 ? 'semi' : 'dirty';
+  },
+  /* false when the cards cannot be a meld (a run with a gap, or mixed ranks and suits): a sign of a misread */
+  legal(codes) {
+    const cards = codes.map(c => this.parse(c)), base = cards.filter(c => !c.joker && !c.unknown && c.n !== 2);
+    if (codes.length < 3 || cards.some(c => c.unknown) || base.every(c => c.rank === base[0].rank)) return true;
+    if (base.some(c => c.suit !== base[0].suit)) return false;
+    const wild = cards.length - base.length;
+    return [false, true].some(aceHigh => {
+      const n = base.map(c => c.n === 1 && aceHigh ? 14 : c.n), ranks = new Set(n);
+      const aces = base.filter(c => c.n === 1).length, repeated = n.length - ranks.size;
+      if (repeated > (aces === 2 ? 1 : 0)) return false;
+      if (repeated) { ranks.add(1); ranks.add(14); }
+      return Math.max(...ranks) - Math.min(...ranks) + 1 - ranks.size <= wild;
+    });
   },
   /* melds: [[code, ...], ...] -> { cards: {jolly,two,ace,high,low}, burrachi: {clean,semi,dirty}, unknown, count } */
   summarize(melds) {

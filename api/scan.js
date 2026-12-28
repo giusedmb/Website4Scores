@@ -5,7 +5,7 @@ const { BurracoScan } = require('../js/burraco-scan.js');
 const MODELS = (process.env.SCAN_MODELS || ['particle-ai/particle-1:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-super-vl:free'].join()).split(',').map(s => s.trim()).filter(Boolean);
 const ROUNDS = 15; // free places come and go within seconds, so keep asking until the time is over
 const PROMPT = {
-  table: 'The photo shows the melds laid on the table by one side in the Italian card game Burraco (two French-suited decks with jokers). Each meld is a row or fan of overlapping cards. List every meld separately, and its cards in order. Identify each card from the visible corner index, one entry per physical card.',
+  table: 'The photo shows the melds laid on the table by one side in the Italian card game Burraco (two French-suited decks with jokers). Each meld is a row or fan of overlapping cards. List every meld separately, and its cards in order. Identify each card from the visible corner index, one entry per physical card. Cards can lie sideways or upside down: turn each one upright in your mind before reading its corner, and count the large pips when they are visible. A meld is either cards of the same rank, or a run of one suit with consecutive ranks (A K Q J 10 9 8 7 6 5 4 3 2 A) where one 2 or joker can replace a missing card. If a card you read breaks the run, look at it again: a 9 on its side is easily taken for a 6 or an 8. Report what the photo shows after this second look.',
   hand: 'The photo shows the cards left in a player\'s hand (two French-suited decks with jokers). List every card, all in one single meld, one entry per physical card.'
 };
 const FORMAT = ' Card codes: rank (A,2,3,4,5,6,7,8,9,10,J,Q,K) followed by suit (H hearts, D diamonds, C clubs, S spades), for example 10H or KS. Use JK for a joker. Use ? for a card that is present but that you cannot read with confidence: never guess from the neighbours. Do not invent hidden cards. Reply with JSON only: {"melds":[["4H","5H","?"],["KS","KD","JK"]]}. If there are no cards reply {"melds":[]}.';
@@ -33,37 +33,46 @@ async function handler(req, res) {
   if (!list.length) return res.status(503).json({ error: 'not_configured' });
   const { image, kind } = req.body || {};
   if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 4e6 || !PROMPT[kind]) return res.status(400).json({ error: 'bad_request' });
-  let busy = false;
-  const end = Date.now() + 54000; // Vercel stops the function at 60 seconds
+  let busy = false, doubt = null; // doubt: a reading with a meld that cannot exist, used if nobody does better
+  let end = Date.now() + 54000; // Vercel stops the function at 60 seconds
   const tried = [], out = new Set(); // models that will not work for this photo
+  const question = { role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] };
+  const wrong = melds => kind === 'table' ? melds.filter(m => !BurracoScan.legal(m)) : [];
   for (let round = 0; round < ROUNDS; round++) {
     if (round) { if (end - Date.now() < handler.pause + 8000) break; await new Promise(done => setTimeout(done, handler.pause)); }
     for (const { model, name, url, key, extra } of list) {
-      const left = end - Date.now();
-      if (left < 4000) break;
+      if (end - Date.now() < 4000) break;
       if (out.has(name)) continue;
       try {
-        const r = await fetch(url, {
-          method: 'POST', signal: AbortSignal.timeout(Math.min(20000, left)),
-          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          // Thinking off: reading corners does not need it and it takes longer than the time allowed
-          body: JSON.stringify({ model, temperature: 0, ...extra, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: PROMPT[kind] + FORMAT }] }] })
-        });
-        const data = await r.json(), code = r.ok ? data.error?.code : r.status;
-        if (code) {
-          const why = JSON.stringify(data.error || data).slice(0, 400);
-          console.error('scan', name, code, why);
-          tried.push(`${name} ${code}`);
-          if (/free-models-per-day/.test(why)) { busy = true; MODELS.forEach(m => out.add(m)); continue; }
-          if (code === 429 || code >= 500) busy = true; else out.add(name);
-          continue;
+        const messages = [question];
+        for (let look = 0; look < 2; look++) {
+          const r = await fetch(url, {
+            method: 'POST', signal: AbortSignal.timeout(Math.max(1000, Math.min(20000, end - Date.now()))),
+            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            // Thinking off: reading corners does not need it and it takes longer than the time allowed
+            body: JSON.stringify({ model, temperature: 0, ...extra, messages })
+          });
+          const data = await r.json(), code = r.ok ? data.error?.code : r.status;
+          if (code) {
+            const why = JSON.stringify(data.error || data).slice(0, 400);
+            console.error('scan', name, code, why);
+            tried.push(`${name} ${code}`);
+            if (/free-models-per-day/.test(why)) { busy = true; MODELS.forEach(m => out.add(m)); }
+            else if (code === 429 || code >= 500) busy = true; else out.add(name);
+            break;
+          }
+          const text = data.choices?.[0]?.message?.content, melds = readMelds(typeof text === 'string' ? text : ''), bad = wrong(melds);
+          if (!bad.length) return res.status(200).json({ melds, model: name });
+          tried.push(`${name} doubt ${bad.map(m => m.join(' ')).join(' / ')}`);
+          if (!doubt) { doubt = { melds, model: name }; end = Math.min(end, Date.now() + 20000); } // do not keep the player waiting
+          if (look) out.add(name);
+          messages.push({ role: 'assistant', content: text }, { role: 'user', content: `This cannot be a meld: ${bad.map(m => m.join(' ')).join(' / ')}. At least one card was misread, probably one lying sideways (6, 8 and 9 look alike). Look at those cards again in the photo, count their pips, and reply with the full corrected JSON for all the melds.` });
         }
-        const text = data.choices?.[0]?.message?.content;
-        return res.status(200).json({ melds: readMelds(typeof text === 'string' ? text : ''), model: name });
       } catch (e) { console.error('scan', name, e.message); tried.push(`${name} ${e.name === 'TimeoutError' ? 'timeout' : 'unreadable'}`); out.add(name); }
     }
-    if (!busy || list.every(x => out.has(x.name))) break;
+    if (doubt || !busy || list.every(x => out.has(x.name))) break;
   }
+  if (doubt) return res.status(200).json({ ...doubt, tried });
   return res.status(busy ? 429 : 502).json({ error: busy ? 'busy' : 'unreadable', tried });
 }
 handler.pause = 3000; // ms before asking the busy models again
